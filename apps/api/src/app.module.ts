@@ -4,6 +4,8 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AnnouncementsModule } from './announcements/announcements.module';
 import { AuthModule } from './auth/auth.module';
+import { BookingsModule } from './bookings/bookings.module';
+import { CourtsModule } from './courts/courts.module';
 import { EmailModule } from './email/email.module';
 import { HealthController } from './health/health.controller';
 import { MembersModule } from './members/members.module';
@@ -22,6 +24,8 @@ import { PrismaModule } from './prisma/prisma.module';
     NotificationsModule,
     MembersModule,
     PaymentsModule,
+    CourtsModule,
+    BookingsModule,
   ],
   controllers: [HealthController],
   providers: [

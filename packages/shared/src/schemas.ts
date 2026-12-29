@@ -58,6 +58,22 @@ export const PaginationQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 
+export const CreateBookingSchema = z.object({
+  courtId: z.string().min(1),
+  bookingDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD format'),
+  startHour: z.coerce.number().int().min(6).max(22),
+  durationHours: z.coerce.number().int().min(1).max(5),
+});
+export type CreateBookingInput = z.infer<typeof CreateBookingSchema>;
+
+export const ConfirmMockPaymentSchema = z.object({
+  cardNumber: z.string().min(12).max(19).optional(),
+  expiry: z.string().optional(),
+  cvv: z.string().optional(),
+  simulateFailure: z.boolean().optional(),
+});
+export type ConfirmMockPaymentInput = z.infer<typeof ConfirmMockPaymentSchema>;
+
 export interface AuthUser {
   id: string;
   clubId: string;
