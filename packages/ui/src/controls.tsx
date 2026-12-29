@@ -194,7 +194,7 @@ const s = StyleSheet.create({
   },
   area: { minHeight: 96, alignItems: 'stretch', backgroundColor: colors.white },
   input: {
-    flex: 1, minWidth: 0, minHeight: 48, fontFamily: fonts.M, fontSize: 14, color: colors.navy, paddingEnd: 14, paddingVertical: 0,
+    flex: 1, minWidth: 0, minHeight: 48, fontFamily: fonts.M, fontSize: 14, color: colors.navy, paddingEnd: 14, paddingVertical: 0, outlineWidth: 0,
   },
   eye: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   track: { width: 50, height: 30, borderRadius: 15, padding: 3, justifyContent: 'center' },

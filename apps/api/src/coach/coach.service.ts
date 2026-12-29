@@ -457,6 +457,7 @@ export class CoachService {
       jerseyNumber: player.jerseyNumber,
       position: player.position,
       teamName: player.team.name,
+      sport: player.team.sport.slug,
       attendance: attendanceOf(attendance),
       averageRating: averageRating(
         stats.map((s) => ({ day: '', ratingPercent: s.ratingPercent, assists: 0, metrics: null })),
@@ -658,6 +659,7 @@ export class CoachService {
     return {
       id: match.id,
       teamName: match.team.name,
+      sport: match.team.sport.slug,
       opponent: match.opponent,
       round: match.round,
       startTime: match.matchDate,

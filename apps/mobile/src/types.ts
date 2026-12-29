@@ -86,3 +86,37 @@ export interface RecoveryPlan {
   questions: { id: string; question: string; answer: string | null; createdAt: string }[];
 }
 export interface RecoveryView { memberId: string; fullName: string; today: string; onHold: boolean; children: { memberId: string; fullName: string }[]; plan: RecoveryPlan | null; past: { id: string; title: string; doctorName: string; day: string; clearedOn: string | null }[] }
+
+export interface CoachTeam { id: string; name: string }
+export interface CoachHome {
+  coachName: string; team: CoachTeam; today: string; unread: number;
+  players: { total: number; cleared: number; onHold: number };
+  nextSession: { id: string; title: string; startTime: string; endTime: string; location: string } | null;
+  attendanceThisWeek: number | null; nextMatch: NextMatch | null; position: Position | null;
+  attention: { holds: { playerId: string; fullName: string; since: string; byDoctor: boolean; doctorName: string | null }[]; resultDue: { matchId: string; opponent: string; startTime: string } | null };
+}
+export interface PlanItem { id: string; kind: SessionKind; title: string; day: string; startTime: string; endTime: string | null; location: string; drills: string[]; notes: string | null }
+export interface CoachPlan { team: CoachTeam; players: number; from: string; to: string; today: string; items: PlanItem[] }
+export type Mark = 'PRESENT' | 'ABSENT' | 'LATE' | 'EXCUSED';
+export interface AttendanceView {
+  sessions: { id: string; title: string; startTime: string; endTime: string; day: string; saved: boolean }[];
+  sessionId: string | null;
+  players: { playerId: string; memberId: string; jerseyNumber: number | null; fullName: string; onHold: boolean; status: Mark | null }[];
+}
+export interface CoachPlayers { team: CoachTeam; items: { playerId: string; memberId: string; fullName: string; jerseyNumber: number | null; position: string | null; attendance: number | null; onHold: boolean }[] }
+export interface Shots { made: number; attempts: number }
+export interface MatchStats { minutes: number; points: number; assists: number; rebounds?: number; steals?: number; turnovers?: number; fieldGoals?: Shots; threePointers?: Shots; freeThrows?: Shots; rating?: { effort: number; skill: number; teamwork: number } }
+export interface CoachPlayer {
+  playerId: string; memberId: string; fullName: string; jerseyNumber: number | null; position: string | null; teamName: string; sport: string;
+  attendance: { attended: number; total: number; percent: number | null }; averageRating: number | null;
+  matches: { id: string; opponent: string; day: string; homeAway: 'HOME' | 'AWAY'; scoreFor: number; scoreAgainst: number; stats: MatchStats | null }[];
+  todaySessions: { id: string; title: string; startTime: string; rated: boolean }[];
+  comments: { id: string; comment: string; day: string }[];
+  health: { onHold: boolean; since: string | null; doctorName: string | null };
+}
+export interface CoachMatch {
+  id: string; teamName: string; sport: string; opponent: string; round: number | null; startTime: string; location: string | null; homeAway: 'HOME' | 'AWAY';
+  completed: boolean; isFuture: boolean; scoreFor: number | null; scoreAgainst: number | null; note: string | null; playerOfMatchId: string | null;
+  scorers: { playerId: string; points: number }[]; countsForLeague: boolean; pointsForWin: number;
+  players: { playerId: string; fullName: string; jerseyNumber: number | null }[];
+}
