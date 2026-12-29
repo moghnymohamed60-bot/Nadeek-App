@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@expo-google-fonts/cairo": "0.4.2",
+    "@hookform/resolvers": "7.0.37",
     "@sportex/shared": "workspace:*",
     "@sportex/ui": "workspace:*",
     "@tanstack/react-query": "5.109.0",
