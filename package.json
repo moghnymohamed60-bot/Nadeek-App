@@ -1,0 +1,21 @@
+{
+  "name": "sportex",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@12.31.0",
+  "scripts": {
+    "dev:api": "pnpm --filter @sportex/api dev",
+    "dev:console": "pnpm --filter @sportex/console dev",
+    "dev:mobile": "pnpm --filter @sportex/mobile start",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "db:generate": "pnpm --filter @sportex/api db:generate",
+    "db:migrate": "pnpm --filter @sportex/api db:migrate",
+    "db:seed": "pnpm --filter @sportex/api db:seed"
+  },
+  "devDependencies": {
+    "prettier": "3.5.3",
+    "typescript": "5.9.3"
+  }
+}
