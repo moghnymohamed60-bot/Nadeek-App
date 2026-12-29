@@ -1,5 +1,4 @@
 import {
-  Body,
   Controller,
   Get,
   Headers,
@@ -15,7 +14,7 @@ import {
 } from '@sportex/shared';
 import { CurrentUser } from '../common/decorators/auth.decorators';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
+import { ZBody } from '../common/decorators/zbody.decorator';
 import { BookingsService } from './bookings.service';
 
 @ApiTags('bookings')
@@ -28,7 +27,7 @@ export class BookingsController {
   @Post()
   create(
     @CurrentUser() user: AuthUser,
-    @Body(new ZodValidationPipe(CreateBookingSchema)) body: CreateBookingInput,
+    @ZBody(CreateBookingSchema) body: CreateBookingInput,
     @Headers('idempotency-key') idempotencyKey?: string,
   ) {
     return this.bookingsService.createBooking(user, body, idempotencyKey);
@@ -37,6 +36,16 @@ export class BookingsController {
   @Get()
   list(@CurrentUser() user: AuthUser) {
     return this.bookingsService.listMyBookings(user);
+  }
+
+  @Get('open')
+  listOpen(@CurrentUser() user: AuthUser) {
+    return this.bookingsService.listOpenGames(user);
+  }
+
+  @Post(':id/join')
+  join(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.bookingsService.joinGame(user, id);
   }
 
   @Get(':id')

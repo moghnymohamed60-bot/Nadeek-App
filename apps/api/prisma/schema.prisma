@@ -402,6 +402,7 @@ model OtpCode {
 }
 
 model PasswordReset {
+  attempts  Int       @default(0)
   id        String    @id @default(uuid()) @db.VarChar(36)
   userId    String    @map("user_id") @db.VarChar(36)
   tokenHash String    @unique @map("token_hash") @db.VarChar(255)
@@ -605,6 +606,7 @@ model TeamPlayer {
 }
 
 model Session {
+  remindedAt  DateTime?   @map("reminded_at")
   id          String      @id @default(uuid()) @db.VarChar(36)
   clubId      String      @map("club_id") @db.VarChar(36)
   teamId      String      @map("team_id") @db.VarChar(36)

@@ -12,7 +12,8 @@
     "test": "pnpm -r test",
     "db:generate": "pnpm --filter @sportex/api db:generate",
     "db:migrate": "pnpm --filter @sportex/api db:migrate",
-    "db:seed": "pnpm --filter @sportex/api db:seed"
+    "db:seed": "pnpm --filter @sportex/api db:seed",
+    "postinstall": "pnpm --filter @sportex/shared build"
   },
   "devDependencies": {
     "prettier": "3.5.3",

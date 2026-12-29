@@ -1,54 +1,45 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Headers,
-  Param,
-  Post,
-  Query,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import {
-  AuthUser,
-  ConfirmMockPaymentInput,
-  ConfirmMockPaymentSchema,
-  PaginationQuerySchema,
+  AuthUser, ConfirmMockPaymentInput, ConfirmMockPaymentSchema, PaginationQuerySchema,
 } from '@sportex/shared';
 import { CurrentUser } from '../common/decorators/auth.decorators';
+import { ZBody } from '../common/decorators/zbody.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
-import { PrismaService } from '../prisma/prisma.service';
 import { PaymentsService } from './payments.service';
 
 @ApiTags('payments')
 @Controller('payments')
 export class PaymentsController {
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly paymentsService: PaymentsService,
-  ) {}
+  constructor(private readonly payments: PaymentsService) {}
 
   @Get()
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
-  async list(
-    @CurrentUser() user: AuthUser,
-    @Query() query: Record<string, unknown>,
-  ) {
-    if (!user.memberId) return { items: [], total: 0, page: 1, limit: 20 };
+  list(@CurrentUser() user: AuthUser, @Query() query: Record<string, unknown>) {
     const { page, limit } = PaginationQuerySchema.parse(query);
-    const where = { clubId: user.clubId, memberId: user.memberId };
-    const [items, total] = await Promise.all([
-      this.prisma.payment.findMany({
-        where,
-        orderBy: { createdAt: 'desc' },
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
-      this.prisma.payment.count({ where }),
-    ]);
-    return { items, total, page, limit };
+    return this.payments.list(user, page, limit);
+  }
+
+  @Get('summary')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  summary(@CurrentUser() user: AuthUser) {
+    return this.payments.summary(user);
+  }
+
+  @Get(':id')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  get(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.payments.getMine(user, id);
+  }
+
+  @Post(':id/retry')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  retry(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.payments.retry(user, id);
   }
 
   @Post(':id/confirm-mock')
@@ -57,17 +48,14 @@ export class PaymentsController {
   confirmMock(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
-    @Body(new ZodValidationPipe(ConfirmMockPaymentSchema))
-    body: ConfirmMockPaymentInput,
+    @ZBody(ConfirmMockPaymentSchema) body: ConfirmMockPaymentInput,
   ) {
-    return this.paymentsService.confirmMockPayment(user, id, body);
+    return this.payments.confirmMockPayment(user, id, body);
   }
 
   @Post('webhook/paymob')
-  paymobWebhook(
-    @Body() payload: Record<string, unknown>,
-    @Headers('hmac') hmac = '',
-  ) {
-    return this.paymentsService.handlePaymobWebhook(payload, hmac);
+  @HttpCode(200)
+  paymobWebhook(@Body() payload: { obj?: Record<string, unknown> }, @Query('hmac') hmac = '') {
+    return this.payments.handlePaymobWebhook(payload, hmac);
   }
 }

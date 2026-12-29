@@ -7,7 +7,7 @@ import {
 } from '@sportex/shared';
 import { CurrentUser } from '../common/decorators/auth.decorators';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
+import { ZBody } from '../common/decorators/zbody.decorator';
 import { RegistrationsService } from './registrations.service';
 
 @ApiTags('registrations')
@@ -20,7 +20,7 @@ export class RegistrationsController {
   @Post()
   create(
     @CurrentUser() user: AuthUser,
-    @Body(new ZodValidationPipe(CreateRegistrationSchema))
+    @ZBody(CreateRegistrationSchema)
     body: CreateRegistrationInput,
   ) {
     return this.registrationsService.create(user, body);

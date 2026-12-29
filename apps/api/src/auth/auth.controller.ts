@@ -18,7 +18,7 @@ import {
 } from '@sportex/shared';
 import { CurrentUser } from '../common/decorators/auth.decorators';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
+import { ZBody } from '../common/decorators/zbody.decorator';
 import { AuthService } from './auth.service';
 
 @ApiTags('auth')
@@ -28,13 +28,13 @@ export class AuthController {
 
   @Post('login')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  login(@Body(new ZodValidationPipe(LoginSchema)) body: LoginInput) {
+  login(@ZBody(LoginSchema) body: LoginInput) {
     return this.authService.login(body);
   }
 
   @Post('refresh')
   refresh(
-    @Body(new ZodValidationPipe(RefreshTokenSchema))
+    @ZBody(RefreshTokenSchema)
     body: { refreshToken: string },
   ) {
     return this.authService.refresh(body.refreshToken);
@@ -48,7 +48,7 @@ export class AuthController {
   @Post('signup/verify')
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   signupVerify(
-    @Body(new ZodValidationPipe(SignupVerifySchema)) body: SignupVerifyInput,
+    @ZBody(SignupVerifySchema) body: SignupVerifyInput,
   ) {
     return this.authService.signupVerify(body);
   }
@@ -56,7 +56,7 @@ export class AuthController {
   @Post('signup/confirm-otp')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   signupConfirmOtp(
-    @Body(new ZodValidationPipe(SignupConfirmOtpSchema))
+    @ZBody(SignupConfirmOtpSchema)
     body: SignupConfirmOtpInput,
   ) {
     return this.authService.signupConfirmOtp(body);
@@ -64,7 +64,7 @@ export class AuthController {
 
   @Post('signup/complete')
   signupComplete(
-    @Body(new ZodValidationPipe(SignupCompleteSchema))
+    @ZBody(SignupCompleteSchema)
     body: SignupCompleteInput,
   ) {
     return this.authService.signupComplete(body);
@@ -73,7 +73,7 @@ export class AuthController {
   @Post('password-reset/request')
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   requestReset(
-    @Body(new ZodValidationPipe(PasswordResetRequestSchema))
+    @ZBody(PasswordResetRequestSchema)
     body: { email: string; clubSlug: string },
   ) {
     return this.authService.requestPasswordReset(body.email, body.clubSlug);
@@ -81,7 +81,7 @@ export class AuthController {
 
   @Post('password-reset/confirm')
   confirmReset(
-    @Body(new ZodValidationPipe(PasswordResetConfirmSchema))
+    @ZBody(PasswordResetConfirmSchema)
     body: { email: string; code: string; newPassword: string; clubSlug: string },
   ) {
     return this.authService.confirmPasswordReset(
@@ -104,7 +104,7 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   deleteAccount(
     @CurrentUser() user: AuthUser,
-    @Body(new ZodValidationPipe(DeleteAccountSchema))
+    @ZBody(DeleteAccountSchema)
     body: { password: string },
   ) {
     return this.authService.deleteAccount(user, body.password);
