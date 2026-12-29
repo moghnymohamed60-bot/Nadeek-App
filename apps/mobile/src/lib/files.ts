@@ -37,7 +37,7 @@ export async function pickAndUpload(types: readonly string[] = UPLOAD_MIME): Pro
 export const megabytes = (bytes: number) => `${Math.max(0.1, bytes / 1024 / 1024).toFixed(1)} MB`;
 const escape = (v: string) => v.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
-export interface PdfPart { title?: string; lines?: string[]; facts?: [string, string][]; svg?: string }
+export interface PdfPart { /** A drawing made by the app, never text from a person. */ svg?: string; title?: string; lines?: string[]; facts?: [string, string][] }
 
 /** Makes a one-page PDF and opens the share sheet. The browser preview opens the print window. */
 export async function sharePdf(heading: string, sub: string, parts: PdfPart[]) {

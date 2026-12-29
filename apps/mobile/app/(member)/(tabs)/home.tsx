@@ -28,7 +28,7 @@ function News({ stories }: { stories: Story[] }) {
         scrollEventThrottle={64} onScroll={(e) => setAt(Math.round(e.nativeEvent.contentOffset.x / (width + 12)))}>
         {stories.map((s) => (
           <Tap key={s.id} onPress={() => go(`/announcements/${s.id}`)} label={`${s.category}: ${s.title}`} style={{ width, height: 180, borderRadius: 20, overflow: 'hidden' }}>
-            <ImageBackground source={picture(s.imageUrl)} resizeMode="cover" style={{ flex: 1, justifyContent: 'flex-end' }}>
+            <ImageBackground source={picture(s.imageUrl)} resizeMode="cover" imageStyle={{ width: '100%', height: '100%' }} style={{ flex: 1, justifyContent: 'flex-end' }}>
               <Fade />
               <View style={{ padding: 18, gap: 6 }}>
                 <Badge label={s.category} bg="lime" c="navy" />
