@@ -10,3 +10,7 @@ apps/api/generated/
 playwright-report/
 test-results/
 .local-storage/
+*.tsbuildinfo
+next-env.d.ts
+e2e/.results/
+e2e/.api.log

@@ -110,7 +110,7 @@ function Analytics({ p, target, onChange, onSaved }: { p: CoachPlayer; target: s
           </View>
         </Card>
       </View>
-      <Section title={tr('Comment for {name}', { name })}>
+      <Section big title={tr('Comment for {name}', { name })}>
         <Input multiline value={comment} onChangeText={setComment} maxLength={1000} placeholder={tr('What went well, and what to work on next')} accessibilityLabel={tr('Comment for {name}', { name })} testID="comment" hint={tr('{name} and their parent can read this in My dashboard', { name })} />
       </Section>
       <ErrorLine error={send.error} />
@@ -168,7 +168,7 @@ export default function Player() {
                 {p.comments.map((c) => <View key={c.id} style={{ gap: 4 }}><T v="12S" c="steel">{dots(tr('Earlier'), fmtShort(c.day))}</T><T v="14M">{`“${c.comment}”`}</T></View>)}
               </Card>
             ) : null}
-            <Section title={tr('Health')}>
+            <Section big title={tr('Health')}>
               <Card pad={18} gap={12}>
                 <Row gap={12}>
                   <IconTile name="recovery" bg={health.onHold ? 'redTint' : 'limeTint'} c={health.onHold ? 'red' : 'limeDark'} />

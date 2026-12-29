@@ -73,10 +73,10 @@ function Form({ m }: { m: CoachMatch }) {
           <T v="24B" c="steel">–</T>
           {team(shortTeam(m.opponent), m.opponent, false, them, setThem)}
         </Row>
-        {outcome ? <View style={{ alignItems: 'center' }}><Badge {...outcome} /></View> : null}
+        {outcome ? <Row style={{ justifyContent: 'center' }}><Badge {...outcome} /></Row> : null}
         {m.countsForLeague ? null : <T v="12M" c="steel" center>{tr('Friendly match. It does not change the league table.')}</T>}
       </Card>
-      <Section title={tr('Top scorers')}>
+      <Section big title={tr('Top scorers')}>
         <Card pad={18} gap={10}>
           {scorers.map((s) => {
             const p = nameOf(s.playerId);
@@ -97,12 +97,12 @@ function Form({ m }: { m: CoachMatch }) {
           <Tap onPress={() => setPicking('scorer')} label={tr('Add scorer')} testID="add-scorer" style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 }}><Icon name="plus" size={18} c="ink" /><T v="14S" c="ink">{tr('Add scorer')}</T></Tap>
         </Card>
       </Section>
-      <Section title={tr('Player of the match')}>
+      <Section big title={tr('Player of the match')}>
         <Tap onPress={() => setPicking('best')} label={tr('Player of the match')} testID="best">
           <Card pad={16}><Row gap={12}><Icon name="star" size={20} c="amberIcon" /><T v="15S" c={best ? 'navy' : 'steel'} flex>{best ? nameOf(best)?.fullName ?? tr('Former player') : tr('Choose a player')}</T><Icon name="chevronSmall" size={18} c="steel" /></Row></Card>
         </Tap>
       </Section>
-      <Section title={tr('Note for the team')}>
+      <Section big title={tr('Note for the team')}>
         <Input multiline value={note} onChangeText={setNote} maxLength={1000} placeholder={tr('Your players read this with the result')} accessibilityLabel={tr('Note for the team')} testID="note" />
       </Section>
       {send.error && !asking ? <T v="13S" c="red">{errorText(send.error)}</T> : null}

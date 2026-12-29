@@ -78,7 +78,7 @@ export default function Home() {
               ))}
             </Row>
 
-            <Section title={tr('This week')} more={tr('Full plan')} onMore={() => go('/coach/plan')}>
+            <Section big title={tr('This week')} more={tr('Full plan')} onMore={() => go('/coach/plan')}>
               <ListCard>
                 <Fact label={tr('Attendance this week')} value={d.attendanceThisWeek === null ? tr('Not taken yet') : `${d.attendanceThisWeek}%`} />
                 <Fact label={tr('Next match')} value={d.nextMatch ? dots(fmtDay(d.nextMatch.day), tr('vs {team}', { team: d.nextMatch.opponent })) : tr('None planned')} />
@@ -87,7 +87,7 @@ export default function Home() {
             </Section>
 
             {a.holds.length || a.resultDue ? (
-              <Section title={tr('Needs your attention')}>
+              <Section big title={tr('Needs your attention')}>
                 <ListCard>
                   {a.holds.map((h) => (
                     <ListRow key={h.playerId} icon="alert" iconBg="redTint" iconColor="red" title={tr('{name} is on medical hold', { name: h.fullName })} subtitle={dots(h.byDoctor ? tr('Doctor update') : tr('Waiting for the doctor'), fmtShort(h.since), tr('Excused from training'))} onPress={() => go(`/coach/players/${h.playerId}`)} />
