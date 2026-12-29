@@ -43,6 +43,7 @@ enum FamilyRelation {
 enum OtpPurpose {
   SIGNUP
   PASSWORD_RESET
+  LOGIN
 }
 
 enum MembershipStatus {
@@ -58,14 +59,15 @@ enum ApprovalStatus {
 }
 
 enum DocumentType {
-  BIRTH_CERTIFICATE
-  BACHELORS_DEGREE
   NATIONAL_ID_FRONT
   NATIONAL_ID_BACK
-  PERSONAL_PHOTO
-  UTILITY_BILL
-  CRIMINAL_RECORD
-  MEDICAL_FITNESS
+  BIRTH_CERTIFICATE
+  BACHELORS_DEGREE
+  FATHER_ID_FRONT
+  FATHER_ID_BACK
+  MOTHER_ID_FRONT
+  MOTHER_ID_BACK
+  AVATAR
   OTHER
 }
 
@@ -87,8 +89,9 @@ enum PlayerStatus {
 }
 
 enum SessionType {
-  TRAINING
-  MATCH
+  COURT
+  GYM
+  REST
 }
 
 enum AttendanceStatus {
@@ -163,6 +166,12 @@ enum PaymentProviderType {
   PAYMOB
 }
 
+enum PaymentMethod {
+  CARD
+  WALLET
+  CLUB
+}
+
 enum PaymentStatus {
   PENDING
   SUCCEEDED
@@ -171,82 +180,90 @@ enum PaymentStatus {
 }
 
 model Club {
-  id        String   @id @default(uuid()) @db.VarChar(36)
-  name      String   @db.VarChar(160)
-  slug      String   @unique @db.VarChar(80)
-  logoUrl   String?  @map("logo_url") @db.VarChar(500)
-  timezone  String   @default("Africa/Cairo") @db.VarChar(64)
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  bookingPlayers    BookingPlayer[]
+  tripPassengers    TripPassenger[]
+  checklistTicks    RecoveryChecklistTick[]
+  recoveryQuestions RecoveryQuestion[]
+  supportMessages   SupportMessage[]
+  id                String                  @id @default(uuid()) @db.VarChar(36)
+  name              String                  @db.VarChar(160)
+  slug              String                  @unique @db.VarChar(80)
+  logoUrl           String?                 @map("logo_url") @db.VarChar(500)
+  timezone          String                  @default("Africa/Cairo") @db.VarChar(64)
+  createdAt         DateTime                @default(now()) @map("created_at")
+  updatedAt         DateTime                @updatedAt @map("updated_at")
 
-  users                   User[]
-  members                 Member[]
-  familyLinks             FamilyLink[]
-  staff                   Staff[]
-  otpCodes                OtpCode[]
-  membershipPlans         MembershipPlan[]
-  memberships             Membership[]
+  users                    User[]
+  members                  Member[]
+  familyLinks              FamilyLink[]
+  staff                    Staff[]
+  otpCodes                 OtpCode[]
+  membershipPlans          MembershipPlan[]
+  memberships              Membership[]
   membershipSwitchRequests MembershipSwitchRequest[]
-  documents               Document[]
-  sports                  Sport[]
-  teams                   Team[]
-  teamRegistrations       TeamRegistration[]
-  teamPlayers             TeamPlayer[]
-  sessions                Session[]
-  attendance              Attendance[]
-  matches                 Match[]
-  matchScorers            MatchScorer[]
-  standings               Standing[]
-  playerRatings           PlayerRating[]
-  playerStats             PlayerStat[]
-  coachComments           CoachComment[]
-  injuryReports           InjuryReport[]
-  medicalCases            MedicalCase[]
-  recoveryPlans           RecoveryPlan[]
+  documents                Document[]
+  sports                   Sport[]
+  teams                    Team[]
+  teamRegistrations        TeamRegistration[]
+  teamPlayers              TeamPlayer[]
+  sessions                 Session[]
+  attendance               Attendance[]
+  matches                  Match[]
+  matchScorers             MatchScorer[]
+  standings                Standing[]
+  playerRatings            PlayerRating[]
+  playerStats              PlayerStat[]
+  coachComments            CoachComment[]
+  injuryReports            InjuryReport[]
+  medicalCases             MedicalCase[]
+  recoveryPlans            RecoveryPlan[]
   recoveryAcknowledgements RecoveryAcknowledgement[]
-  clearances              Clearance[]
-  courts                  Court[]
-  courtSlots              CourtSlot[]
-  bookings                Booking[]
-  bookingSlotLocks        BookingSlotLock[]
-  visitorInvites          VisitorInvite[]
-  visitorPasses           VisitorPass[]
-  trips                   Trip[]
-  tripBookings            TripBooking[]
-  payments                Payment[]
-  refunds                 Refund[]
-  announcements           Announcement[]
-  notifications           Notification[]
-  pushTokens              PushToken[]
-  auditLogs               AuditLog[]
-  settings                Setting[]
+  clearances               Clearance[]
+  courts                   Court[]
+  courtSlots               CourtSlot[]
+  bookings                 Booking[]
+  bookingSlotLocks         BookingSlotLock[]
+  visitorInvites           VisitorInvite[]
+  visitorPasses            VisitorPass[]
+  trips                    Trip[]
+  tripBookings             TripBooking[]
+  payments                 Payment[]
+  refunds                  Refund[]
+  announcements            Announcement[]
+  notifications            Notification[]
+  pushTokens               PushToken[]
+  auditLogs                AuditLog[]
+  settings                 Setting[]
 
   @@map("clubs")
 }
 
 model User {
-  id                  String     @id @default(uuid()) @db.VarChar(36)
-  clubId              String     @map("club_id") @db.VarChar(36)
-  email               String     @db.VarChar(255)
-  passwordHash        String     @map("password_hash") @db.VarChar(255)
-  role                UserRole   @default(MEMBER)
-  status              UserStatus @default(ACTIVE)
-  failedLoginAttempts Int        @default(0) @map("failed_login_attempts")
-  lockedUntil         DateTime?  @map("locked_until")
-  deletedAt           DateTime?  @map("deleted_at")
-  anonymizedAt        DateTime?  @map("anonymized_at")
-  createdAt           DateTime   @default(now()) @map("created_at")
-  updatedAt           DateTime   @updatedAt @map("updated_at")
+  preferences         Json?
+  recoveryQuestions   RecoveryQuestion[]
+  supportMessages     SupportMessage[]
+  id                  String             @id @default(uuid()) @db.VarChar(36)
+  clubId              String             @map("club_id") @db.VarChar(36)
+  email               String             @db.VarChar(255)
+  passwordHash        String             @map("password_hash") @db.VarChar(255)
+  role                UserRole           @default(MEMBER)
+  status              UserStatus         @default(ACTIVE)
+  failedLoginAttempts Int                @default(0) @map("failed_login_attempts")
+  lockedUntil         DateTime?          @map("locked_until")
+  deletedAt           DateTime?          @map("deleted_at")
+  anonymizedAt        DateTime?          @map("anonymized_at")
+  createdAt           DateTime           @default(now()) @map("created_at")
+  updatedAt           DateTime           @updatedAt @map("updated_at")
 
-  club                   Club                    @relation(fields: [clubId], references: [id])
-  member                 Member?
-  staff                  Staff?
-  refreshTokens          RefreshToken[]
-  passwordResets         PasswordReset[]
-  notifications          Notification[]
-  pushTokens             PushToken[]
-  auditLogs              AuditLog[]
-  requestedRegistrations TeamRegistration[]
+  club                     Club                      @relation(fields: [clubId], references: [id])
+  member                   Member?
+  staff                    Staff?
+  refreshTokens            RefreshToken[]
+  passwordResets           PasswordReset[]
+  notifications            Notification[]
+  pushTokens               PushToken[]
+  auditLogs                AuditLog[]
+  requestedRegistrations   TeamRegistration[]
   recoveryAcknowledgements RecoveryAcknowledgement[]
 
   @@unique([clubId, email])
@@ -255,35 +272,39 @@ model User {
 }
 
 model Member {
-  id                String     @id @default(uuid()) @db.VarChar(36)
-  clubId            String     @map("club_id") @db.VarChar(36)
-  userId            String?    @unique @map("user_id") @db.VarChar(36)
-  membershipNo      String     @map("membership_no") @db.VarChar(40)
-  fullName          String     @map("full_name") @db.VarChar(160)
-  phone             String?    @db.VarChar(40)
-  nationalId        String?    @map("national_id") @db.VarChar(32)
-  type              MemberType @default(MAIN)
-  birthDate         DateTime   @map("birth_date") @db.Date
-  gender            Gender     @default(MALE)
-  guardianConsentAt DateTime?  @map("guardian_consent_at")
-  avatarUrl         String?    @map("avatar_url") @db.VarChar(500)
-  deletedAt         DateTime?  @map("deleted_at")
-  createdAt         DateTime   @default(now()) @map("created_at")
-  updatedAt         DateTime   @updatedAt @map("updated_at")
+  email             String?         @db.VarChar(190)
+  joinedOn          DateTime?       @map("joined_on") @db.Date
+  joinedGames       BookingPlayer[]
+  tripPassages      TripPassenger[]
+  id                String          @id @default(uuid()) @db.VarChar(36)
+  clubId            String          @map("club_id") @db.VarChar(36)
+  userId            String?         @unique @map("user_id") @db.VarChar(36)
+  membershipNo      String          @map("membership_no") @db.VarChar(40)
+  fullName          String          @map("full_name") @db.VarChar(160)
+  phone             String?         @db.VarChar(40)
+  nationalId        String?         @map("national_id") @db.VarChar(32)
+  type              MemberType      @default(MAIN)
+  birthDate         DateTime        @map("birth_date") @db.Date
+  gender            Gender          @default(MALE)
+  guardianConsentAt DateTime?       @map("guardian_consent_at")
+  avatarUrl         String?         @map("avatar_url") @db.VarChar(500)
+  deletedAt         DateTime?       @map("deleted_at")
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @updatedAt @map("updated_at")
 
-  club                    Club                      @relation(fields: [clubId], references: [id])
-  user                    User?                     @relation(fields: [userId], references: [id])
-  ownedFamilyLinks        FamilyLink[]              @relation("OwnerMember")
-  memberFamilyLinks       FamilyLink[]              @relation("LinkedMember")
-  memberships             Membership[]
-  switchRequests          MembershipSwitchRequest[]
-  documents               Document[]
-  teamRegistrations       TeamRegistration[]
-  teamPlayers             TeamPlayer[]
-  bookings                Booking[]
-  visitorInvites          VisitorInvite[]
-  tripBookings            TripBooking[]
-  payments                Payment[]
+  club              Club                      @relation(fields: [clubId], references: [id])
+  user              User?                     @relation(fields: [userId], references: [id])
+  ownedFamilyLinks  FamilyLink[]              @relation("OwnerMember")
+  memberFamilyLinks FamilyLink[]              @relation("LinkedMember")
+  memberships       Membership[]
+  switchRequests    MembershipSwitchRequest[]
+  documents         Document[]
+  teamRegistrations TeamRegistration[]
+  teamPlayers       TeamPlayer[]
+  bookings          Booking[]
+  visitorInvites    VisitorInvite[]
+  tripBookings      TripBooking[]
+  payments          Payment[]
 
   @@unique([clubId, membershipNo])
   @@index([clubId])
@@ -291,13 +312,14 @@ model Member {
 }
 
 model FamilyLink {
-  id            String         @id @default(uuid()) @db.VarChar(36)
-  clubId        String         @map("club_id") @db.VarChar(36)
-  ownerMemberId String         @map("owner_member_id") @db.VarChar(36)
-  memberId      String         @map("member_id") @db.VarChar(36)
-  relation      FamilyRelation
-  createdAt     DateTime       @default(now()) @map("created_at")
-  updatedAt     DateTime       @updatedAt @map("updated_at")
+  guardianVerifiedAt DateTime?      @map("guardian_verified_at")
+  id                 String         @id @default(uuid()) @db.VarChar(36)
+  clubId             String         @map("club_id") @db.VarChar(36)
+  ownerMemberId      String         @map("owner_member_id") @db.VarChar(36)
+  memberId           String         @map("member_id") @db.VarChar(36)
+  relation           FamilyRelation
+  createdAt          DateTime       @default(now()) @map("created_at")
+  updatedAt          DateTime       @updatedAt @map("updated_at")
 
   club        Club   @relation(fields: [clubId], references: [id])
   ownerMember Member @relation("OwnerMember", fields: [ownerMemberId], references: [id])
@@ -309,34 +331,35 @@ model FamilyLink {
 }
 
 model Staff {
-  id        String   @id @default(uuid()) @db.VarChar(36)
-  clubId    String   @map("club_id") @db.VarChar(36)
-  userId    String   @unique @map("user_id") @db.VarChar(36)
-  staffId   String   @map("staff_id") @db.VarChar(40)
-  fullName  String   @map("full_name") @db.VarChar(160)
-  phone     String?  @db.VarChar(40)
-  role      UserRole
-  specialty String?  @db.VarChar(120)
-  avatarUrl String?  @map("avatar_url") @db.VarChar(500)
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  answeredQuestions RecoveryQuestion[]
+  id                String             @id @default(uuid()) @db.VarChar(36)
+  clubId            String             @map("club_id") @db.VarChar(36)
+  userId            String             @unique @map("user_id") @db.VarChar(36)
+  staffId           String             @map("staff_id") @db.VarChar(40)
+  fullName          String             @map("full_name") @db.VarChar(160)
+  phone             String?            @db.VarChar(40)
+  role              UserRole
+  specialty         String?            @db.VarChar(120)
+  avatarUrl         String?            @map("avatar_url") @db.VarChar(500)
+  createdAt         DateTime           @default(now()) @map("created_at")
+  updatedAt         DateTime           @updatedAt @map("updated_at")
 
-  club                     Club                      @relation(fields: [clubId], references: [id])
-  user                     User                      @relation(fields: [userId], references: [id])
-  coachedTeams             Team[]
-  reviewedSwitches         MembershipSwitchRequest[]
-  reviewedRegistrations    TeamRegistration[]
-  createdSessions          Session[]
-  markedAttendances        Attendance[]
-  playerRatings            PlayerRating[]
-  coachComments            CoachComment[]
-  injuryReports            InjuryReport[]
-  medicalCases             MedicalCase[]
-  recoveryPlans            RecoveryPlan[]
-  clearances               Clearance[]
-  reviewedVisitorInvites   VisitorInvite[]
-  scannedVisitorPasses     VisitorPass[]
-  announcements            Announcement[]
+  club                   Club                      @relation(fields: [clubId], references: [id])
+  user                   User                      @relation(fields: [userId], references: [id])
+  coachedTeams           Team[]
+  reviewedSwitches       MembershipSwitchRequest[]
+  reviewedRegistrations  TeamRegistration[]
+  createdSessions        Session[]
+  markedAttendances      Attendance[]
+  playerRatings          PlayerRating[]
+  coachComments          CoachComment[]
+  injuryReports          InjuryReport[]
+  medicalCases           MedicalCase[]
+  recoveryPlans          RecoveryPlan[]
+  clearances             Clearance[]
+  reviewedVisitorInvites VisitorInvite[]
+  scannedVisitorPasses   VisitorPass[]
+  announcements          Announcement[]
 
   @@unique([clubId, staffId])
   @@index([clubId])
@@ -433,6 +456,7 @@ model Membership {
 }
 
 model MembershipSwitchRequest {
+  refCode    String         @unique @map("ref_code") @db.VarChar(40)
   id         String         @id @default(uuid()) @db.VarChar(36)
   clubId     String         @map("club_id") @db.VarChar(36)
   memberId   String         @map("member_id") @db.VarChar(36)
@@ -453,6 +477,7 @@ model MembershipSwitchRequest {
 }
 
 model Document {
+  fileName        String         @default("") @map("file_name") @db.VarChar(200)
   id              String         @id @default(uuid()) @db.VarChar(36)
   clubId          String         @map("club_id") @db.VarChar(36)
   ownerMemberId   String         @map("owner_member_id") @db.VarChar(36)
@@ -475,6 +500,7 @@ model Document {
 }
 
 model Sport {
+  isTeamSport Boolean  @default(false) @map("is_team_sport")
   id          String   @id @default(uuid()) @db.VarChar(36)
   clubId      String   @map("club_id") @db.VarChar(36)
   name        String   @db.VarChar(100)
@@ -559,19 +585,19 @@ model TeamPlayer {
   createdAt    DateTime     @default(now()) @map("created_at")
   updatedAt    DateTime     @updatedAt @map("updated_at")
 
-  club                   Club                      @relation(fields: [clubId], references: [id])
-  team                   Team                      @relation(fields: [teamId], references: [id])
-  member                 Member                    @relation(fields: [memberId], references: [id])
-  attendance             Attendance[]
-  matchScorers           MatchScorer[]
-  playerRatings          PlayerRating[]
-  playerStats            PlayerStat[]
-  coachComments          CoachComment[]
-  injuryReports          InjuryReport[]
-  medicalCases           MedicalCase[]
-  recoveryPlans          RecoveryPlan[]
+  club                     Club                      @relation(fields: [clubId], references: [id])
+  team                     Team                      @relation(fields: [teamId], references: [id])
+  member                   Member                    @relation(fields: [memberId], references: [id])
+  attendance               Attendance[]
+  matchScorers             MatchScorer[]
+  playerRatings            PlayerRating[]
+  playerStats              PlayerStat[]
+  coachComments            CoachComment[]
+  injuryReports            InjuryReport[]
+  medicalCases             MedicalCase[]
+  recoveryPlans            RecoveryPlan[]
   recoveryAcknowledgements RecoveryAcknowledgement[]
-  clearances             Clearance[]
+  clearances               Clearance[]
 
   @@unique([teamId, memberId])
   @@index([clubId])
@@ -582,7 +608,7 @@ model Session {
   id          String      @id @default(uuid()) @db.VarChar(36)
   clubId      String      @map("club_id") @db.VarChar(36)
   teamId      String      @map("team_id") @db.VarChar(36)
-  type        SessionType @default(TRAINING)
+  type        SessionType @default(COURT)
   title       String      @db.VarChar(160)
   startTime   DateTime    @map("start_time")
   endTime     DateTime    @map("end_time")
@@ -625,19 +651,22 @@ model Attendance {
 }
 
 model Match {
-  id           String      @id @default(uuid()) @db.VarChar(36)
-  clubId       String      @map("club_id") @db.VarChar(36)
-  teamId       String      @map("team_id") @db.VarChar(36)
-  opponent     String      @db.VarChar(160)
-  matchDate    DateTime    @map("match_date")
-  homeAway     HomeAway    @default(HOME) @map("home_away")
-  location     String?     @db.VarChar(160)
-  scoreFor     Int?        @map("score_for")
-  scoreAgainst Int?        @map("score_against")
-  competition  String      @db.VarChar(120)
-  status       MatchStatus @default(SCHEDULED)
-  createdAt    DateTime    @default(now()) @map("created_at")
-  updatedAt    DateTime    @updatedAt @map("updated_at")
+  round           Int?
+  note            String?     @db.Text
+  playerOfMatchId String?     @map("player_of_match_id") @db.VarChar(36)
+  id              String      @id @default(uuid()) @db.VarChar(36)
+  clubId          String      @map("club_id") @db.VarChar(36)
+  teamId          String      @map("team_id") @db.VarChar(36)
+  opponent        String      @db.VarChar(160)
+  matchDate       DateTime    @map("match_date")
+  homeAway        HomeAway    @default(HOME) @map("home_away")
+  location        String?     @db.VarChar(160)
+  scoreFor        Int?        @map("score_for")
+  scoreAgainst    Int?        @map("score_against")
+  competition     String      @db.VarChar(120)
+  status          MatchStatus @default(SCHEDULED)
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
 
   club        Club          @relation(fields: [clubId], references: [id])
   team        Team          @relation(fields: [teamId], references: [id])
@@ -649,6 +678,7 @@ model Match {
 }
 
 model MatchScorer {
+  points    Int      @default(0)
   id        String   @id @default(uuid()) @db.VarChar(36)
   clubId    String   @map("club_id") @db.VarChar(36)
   matchId   String   @map("match_id") @db.VarChar(36)
@@ -663,6 +693,7 @@ model MatchScorer {
   match  Match      @relation(fields: [matchId], references: [id])
   player TeamPlayer @relation(fields: [playerId], references: [id])
 
+  @@unique([matchId, playerId])
   @@index([clubId, matchId])
   @@map("match_scorers")
 }
@@ -706,11 +737,13 @@ model PlayerRating {
   player  TeamPlayer @relation(fields: [playerId], references: [id])
   coach   Staff      @relation(fields: [coachId], references: [id])
 
+  @@unique([sessionId, playerId])
   @@index([clubId, playerId])
   @@map("player_ratings")
 }
 
 model PlayerStat {
+  ratingPercent Int?     @map("rating_percent")
   id            String   @id @default(uuid()) @db.VarChar(36)
   clubId        String   @map("club_id") @db.VarChar(36)
   playerId      String   @map("player_id") @db.VarChar(36)
@@ -727,6 +760,7 @@ model PlayerStat {
   player TeamPlayer @relation(fields: [playerId], references: [id])
   match  Match      @relation(fields: [matchId], references: [id])
 
+  @@unique([matchId, playerId])
   @@index([clubId, playerId])
   @@map("player_stats")
 }
@@ -751,17 +785,20 @@ model CoachComment {
 }
 
 model InjuryReport {
-  id          String         @id @default(uuid()) @db.VarChar(36)
-  clubId      String         @map("club_id") @db.VarChar(36)
-  playerId    String         @map("player_id") @db.VarChar(36)
-  coachId     String         @map("coach_id") @db.VarChar(36)
-  bodyArea    String         @map("body_area") @db.VarChar(120)
-  description String         @db.Text
-  severity    InjurySeverity
-  occurredAt  DateTime       @map("occurred_at")
-  status      InjuryStatus   @default(OPEN)
-  createdAt   DateTime       @default(now()) @map("created_at")
-  updatedAt   DateTime       @updatedAt @map("updated_at")
+  side         String?        @db.VarChar(20)
+  painLevel    Int            @default(0) @map("pain_level")
+  sessionTitle String?        @map("session_title") @db.VarChar(160)
+  id           String         @id @default(uuid()) @db.VarChar(36)
+  clubId       String         @map("club_id") @db.VarChar(36)
+  playerId     String         @map("player_id") @db.VarChar(36)
+  coachId      String         @map("coach_id") @db.VarChar(36)
+  bodyArea     String         @map("body_area") @db.VarChar(120)
+  description  String         @db.Text
+  severity     InjurySeverity
+  occurredAt   DateTime       @map("occurred_at")
+  status       InjuryStatus   @default(OPEN)
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
 
   club        Club         @relation(fields: [clubId], references: [id])
   player      TeamPlayer   @relation(fields: [playerId], references: [id])
@@ -794,17 +831,19 @@ model MedicalCase {
 }
 
 model RecoveryPlan {
-  id            String    @id @default(uuid()) @db.VarChar(36)
-  clubId        String    @map("club_id") @db.VarChar(36)
-  medicalCaseId String    @map("medical_case_id") @db.VarChar(36)
-  playerId      String    @map("player_id") @db.VarChar(36)
-  doctorId      String    @map("doctor_id") @db.VarChar(36)
-  title         String    @db.VarChar(160)
-  sections      Json
-  nextCheckupAt DateTime? @map("next_checkup_at")
-  sentAt        DateTime? @map("sent_at")
-  createdAt     DateTime  @default(now()) @map("created_at")
-  updatedAt     DateTime  @updatedAt @map("updated_at")
+  checklistTicks RecoveryChecklistTick[]
+  questions      RecoveryQuestion[]
+  id             String                  @id @default(uuid()) @db.VarChar(36)
+  clubId         String                  @map("club_id") @db.VarChar(36)
+  medicalCaseId  String                  @map("medical_case_id") @db.VarChar(36)
+  playerId       String                  @map("player_id") @db.VarChar(36)
+  doctorId       String                  @map("doctor_id") @db.VarChar(36)
+  title          String                  @db.VarChar(160)
+  sections       Json
+  nextCheckupAt  DateTime?               @map("next_checkup_at")
+  sentAt         DateTime?               @map("sent_at")
+  createdAt      DateTime                @default(now()) @map("created_at")
+  updatedAt      DateTime                @updatedAt @map("updated_at")
 
   club             Club                      @relation(fields: [clubId], references: [id])
   medicalCase      MedicalCase               @relation(fields: [medicalCaseId], references: [id])
@@ -817,15 +856,15 @@ model RecoveryPlan {
 }
 
 model RecoveryAcknowledgement {
-  id                 String   @id @default(uuid()) @db.VarChar(36)
-  clubId             String   @map("club_id") @db.VarChar(36)
-  recoveryPlanId     String   @map("recovery_plan_id") @db.VarChar(36)
-  playerId           String   @map("player_id") @db.VarChar(36)
-  acknowledgedById   String   @map("acknowledged_by_user_id") @db.VarChar(36)
-  questionToDoctor   String?  @map("question_to_doctor") @db.Text
-  acknowledgedAt     DateTime @default(now()) @map("acknowledged_at")
-  createdAt          DateTime @default(now()) @map("created_at")
-  updatedAt          DateTime @updatedAt @map("updated_at")
+  id               String   @id @default(uuid()) @db.VarChar(36)
+  clubId           String   @map("club_id") @db.VarChar(36)
+  recoveryPlanId   String   @map("recovery_plan_id") @db.VarChar(36)
+  playerId         String   @map("player_id") @db.VarChar(36)
+  acknowledgedById String   @map("acknowledged_by_user_id") @db.VarChar(36)
+  questionToDoctor String?  @map("question_to_doctor") @db.Text
+  acknowledgedAt   DateTime @default(now()) @map("acknowledged_at")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
 
   club           Club         @relation(fields: [clubId], references: [id])
   recoveryPlan   RecoveryPlan @relation(fields: [recoveryPlanId], references: [id])
@@ -856,6 +895,9 @@ model Clearance {
 }
 
 model Court {
+  surface         String         @default("") @db.VarChar(200)
+  players         Int            @default(4)
+  depositPercent  Int            @default(25) @map("deposit_percent")
   id              String         @id @default(uuid()) @db.VarChar(36)
   clubId          String         @map("club_id") @db.VarChar(36)
   sportType       CourtSportType @map("sport_type")
@@ -896,22 +938,26 @@ model CourtSlot {
 }
 
 model Booking {
-  id             String        @id @default(uuid()) @db.VarChar(36)
-  clubId         String        @map("club_id") @db.VarChar(36)
-  courtId        String        @map("court_id") @db.VarChar(36)
-  memberId       String        @map("member_id") @db.VarChar(36)
-  bookingDate    DateTime      @map("booking_date") @db.Date
-  startHour      Int           @map("start_hour")
-  durationHours  Int           @map("duration_hours")
-  startTime      DateTime      @map("start_time")
-  endTime        DateTime      @map("end_time")
-  status         BookingStatus @default(PENDING_PAYMENT)
-  priceEgp       Int           @map("price_egp")
-  idempotencyKey String?       @unique @map("idempotency_key") @db.VarChar(120)
-  cancelledAt    DateTime?     @map("cancelled_at")
-  refundEgp      Int?          @map("refund_egp")
-  createdAt      DateTime      @default(now()) @map("created_at")
-  updatedAt      DateTime      @updatedAt @map("updated_at")
+  depositEgp     Int             @default(0) @map("deposit_egp")
+  openSpots      Boolean         @default(false) @map("open_spots")
+  holdExpiresAt  DateTime?       @map("hold_expires_at")
+  players        BookingPlayer[]
+  id             String          @id @default(uuid()) @db.VarChar(36)
+  clubId         String          @map("club_id") @db.VarChar(36)
+  courtId        String          @map("court_id") @db.VarChar(36)
+  memberId       String          @map("member_id") @db.VarChar(36)
+  bookingDate    DateTime        @map("booking_date") @db.Date
+  startHour      Int             @map("start_hour")
+  durationHours  Int             @map("duration_hours")
+  startTime      DateTime        @map("start_time")
+  endTime        DateTime        @map("end_time")
+  status         BookingStatus   @default(PENDING_PAYMENT)
+  priceEgp       Int             @map("price_egp")
+  idempotencyKey String?         @unique @map("idempotency_key") @db.VarChar(120)
+  cancelledAt    DateTime?       @map("cancelled_at")
+  refundEgp      Int?            @map("refund_egp")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
 
   club      Club              @relation(fields: [clubId], references: [id])
   court     Court             @relation(fields: [courtId], references: [id])
@@ -942,19 +988,23 @@ model BookingSlotLock {
 }
 
 model VisitorInvite {
-  id           String              @id @default(uuid()) @db.VarChar(36)
-  clubId       String              @map("club_id") @db.VarChar(36)
-  memberId     String              @map("member_id") @db.VarChar(36)
-  visitorName  String              @map("visitor_name") @db.VarChar(160)
-  visitorAge   Int                 @map("visitor_age")
-  visitorPhone String              @map("visitor_phone") @db.VarChar(40)
-  visitDate    DateTime            @map("visit_date") @db.Date
-  status       VisitorInviteStatus @default(PENDING)
-  reviewerId   String?             @map("reviewer_id") @db.VarChar(36)
-  reviewNote   String?             @map("review_note") @db.Text
-  reviewedAt   DateTime?           @map("reviewed_at")
-  createdAt    DateTime            @default(now()) @map("created_at")
-  updatedAt    DateTime            @updatedAt @map("updated_at")
+  refCode          String              @unique @map("ref_code") @db.VarChar(40)
+  visitorNameAr    String?             @map("visitor_name_ar") @db.VarChar(160)
+  visitorBirthDate DateTime?           @map("visitor_birth_date") @db.Date
+  cancelledAt      DateTime?           @map("cancelled_at")
+  id               String              @id @default(uuid()) @db.VarChar(36)
+  clubId           String              @map("club_id") @db.VarChar(36)
+  memberId         String              @map("member_id") @db.VarChar(36)
+  visitorName      String              @map("visitor_name") @db.VarChar(160)
+  visitorAge       Int                 @map("visitor_age")
+  visitorPhone     String              @map("visitor_phone") @db.VarChar(40)
+  visitDate        DateTime            @map("visit_date") @db.Date
+  status           VisitorInviteStatus @default(PENDING)
+  reviewerId       String?             @map("reviewer_id") @db.VarChar(36)
+  reviewNote       String?             @map("review_note") @db.Text
+  reviewedAt       DateTime?           @map("reviewed_at")
+  createdAt        DateTime            @default(now()) @map("created_at")
+  updatedAt        DateTime            @updatedAt @map("updated_at")
 
   club     Club         @relation(fields: [clubId], references: [id])
   member   Member       @relation(fields: [memberId], references: [id])
@@ -985,20 +1035,23 @@ model VisitorPass {
 }
 
 model Trip {
-  id                 String   @id @default(uuid()) @db.VarChar(36)
-  clubId             String   @map("club_id") @db.VarChar(36)
-  city               String   @db.VarChar(100)
-  title              String   @db.VarChar(160)
-  description        String   @db.Text
-  imageUrl           String?  @map("image_url") @db.VarChar(500)
-  startDate          DateTime @map("start_date") @db.Date
-  endDate            DateTime @map("end_date") @db.Date
-  pricePerPersonEgp  Int      @map("price_per_person_egp")
-  capacity           Int      @default(40)
-  highlights         Json?
-  isActive           Boolean  @default(true) @map("is_active")
-  createdAt          DateTime @default(now()) @map("created_at")
-  updatedAt          DateTime @updatedAt @map("updated_at")
+  departureTime     String   @default("7:00 AM") @map("departure_time") @db.VarChar(20)
+  returnTime        String   @default("9:30 PM") @map("return_time") @db.VarChar(20)
+  meetingPoint      String   @default("Club main gate") @map("meeting_point") @db.VarChar(160)
+  id                String   @id @default(uuid()) @db.VarChar(36)
+  clubId            String   @map("club_id") @db.VarChar(36)
+  city              String   @db.VarChar(100)
+  title             String   @db.VarChar(160)
+  description       String   @db.Text
+  imageUrl          String?  @map("image_url") @db.VarChar(500)
+  startDate         DateTime @map("start_date") @db.Date
+  endDate           DateTime @map("end_date") @db.Date
+  pricePerPersonEgp Int      @map("price_per_person_egp")
+  capacity          Int      @default(40)
+  highlights        Json?
+  isActive          Boolean  @default(true) @map("is_active")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
 
   club     Club          @relation(fields: [clubId], references: [id])
   bookings TripBooking[]
@@ -1008,16 +1061,21 @@ model Trip {
 }
 
 model TripBooking {
-  id             String        @id @default(uuid()) @db.VarChar(36)
-  clubId         String        @map("club_id") @db.VarChar(36)
-  tripId         String        @map("trip_id") @db.VarChar(36)
-  memberId       String        @map("member_id") @db.VarChar(36)
-  numPeople      Int           @map("num_people")
-  totalPriceEgp  Int           @map("total_price_egp")
-  status         BookingStatus @default(PENDING_PAYMENT)
-  idempotencyKey String?       @unique @map("idempotency_key") @db.VarChar(120)
-  createdAt      DateTime      @default(now()) @map("created_at")
-  updatedAt      DateTime      @updatedAt @map("updated_at")
+  refCode        String          @unique @map("ref_code") @db.VarChar(40)
+  holdExpiresAt  DateTime?       @map("hold_expires_at")
+  cancelledAt    DateTime?       @map("cancelled_at")
+  refundEgp      Int?            @map("refund_egp")
+  passengers     TripPassenger[]
+  id             String          @id @default(uuid()) @db.VarChar(36)
+  clubId         String          @map("club_id") @db.VarChar(36)
+  tripId         String          @map("trip_id") @db.VarChar(36)
+  memberId       String          @map("member_id") @db.VarChar(36)
+  numPeople      Int             @map("num_people")
+  totalPriceEgp  Int             @map("total_price_egp")
+  status         BookingStatus   @default(PENDING_PAYMENT)
+  idempotencyKey String?         @unique @map("idempotency_key") @db.VarChar(120)
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
 
   club   Club   @relation(fields: [clubId], references: [id])
   trip   Trip   @relation(fields: [tripId], references: [id])
@@ -1028,6 +1086,8 @@ model TripBooking {
 }
 
 model Payment {
+  method         PaymentMethod       @default(CARD)
+  checkoutUrl    String?             @map("checkout_url") @db.Text
   id             String              @id @default(uuid()) @db.VarChar(36)
   clubId         String              @map("club_id") @db.VarChar(36)
   memberId       String              @map("member_id") @db.VarChar(36)
@@ -1070,17 +1130,19 @@ model Refund {
 }
 
 model Announcement {
-  id          String   @id @default(uuid()) @db.VarChar(36)
-  clubId      String   @map("club_id") @db.VarChar(36)
-  title       String   @db.VarChar(200)
-  summary     String   @db.VarChar(500)
-  body        String   @db.Text
-  category    String   @db.VarChar(60)
-  imageUrl    String?  @map("image_url") @db.VarChar(500)
-  publishedAt DateTime @default(now()) @map("published_at")
-  authorId    String?  @map("author_id") @db.VarChar(36)
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  eventDate   DateTime? @map("event_date") @db.Date
+  eventPlace  String?   @map("event_place") @db.VarChar(160)
+  id          String    @id @default(uuid()) @db.VarChar(36)
+  clubId      String    @map("club_id") @db.VarChar(36)
+  title       String    @db.VarChar(200)
+  summary     String    @db.VarChar(500)
+  body        String    @db.Text
+  category    String    @db.VarChar(60)
+  imageUrl    String?   @map("image_url") @db.VarChar(500)
+  publishedAt DateTime  @default(now()) @map("published_at")
+  authorId    String?   @map("author_id") @db.VarChar(36)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
 
   club   Club   @relation(fields: [clubId], references: [id])
   author Staff? @relation(fields: [authorId], references: [id])
@@ -1155,4 +1217,87 @@ model Setting {
   @@unique([clubId, key])
   @@index([clubId])
   @@map("settings")
+}
+
+model BookingPlayer {
+  id        String   @id @default(uuid()) @db.VarChar(36)
+  clubId    String   @map("club_id") @db.VarChar(36)
+  bookingId String   @map("booking_id") @db.VarChar(36)
+  memberId  String   @map("member_id") @db.VarChar(36)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  club      Club     @relation(fields: [clubId], references: [id])
+  booking   Booking  @relation(fields: [bookingId], references: [id])
+  member    Member   @relation(fields: [memberId], references: [id])
+
+  @@unique([bookingId, memberId])
+  @@index([clubId])
+  @@map("booking_players")
+}
+
+model TripPassenger {
+  id            String      @id @default(uuid()) @db.VarChar(36)
+  clubId        String      @map("club_id") @db.VarChar(36)
+  tripBookingId String      @map("trip_booking_id") @db.VarChar(36)
+  memberId      String      @map("member_id") @db.VarChar(36)
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+  club          Club        @relation(fields: [clubId], references: [id])
+  tripBooking   TripBooking @relation(fields: [tripBookingId], references: [id])
+  member        Member      @relation(fields: [memberId], references: [id])
+
+  @@unique([tripBookingId, memberId])
+  @@index([clubId])
+  @@map("trip_passengers")
+}
+
+model RecoveryChecklistTick {
+  id             String       @id @default(uuid()) @db.VarChar(36)
+  clubId         String       @map("club_id") @db.VarChar(36)
+  recoveryPlanId String       @map("recovery_plan_id") @db.VarChar(36)
+  itemKey        String       @map("item_key") @db.VarChar(60)
+  day            DateTime     @db.Date
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+  club           Club         @relation(fields: [clubId], references: [id])
+  recoveryPlan   RecoveryPlan @relation(fields: [recoveryPlanId], references: [id])
+
+  @@unique([recoveryPlanId, itemKey, day])
+  @@index([clubId])
+  @@map("recovery_checklist_ticks")
+}
+
+model RecoveryQuestion {
+  id             String       @id @default(uuid()) @db.VarChar(36)
+  clubId         String       @map("club_id") @db.VarChar(36)
+  recoveryPlanId String       @map("recovery_plan_id") @db.VarChar(36)
+  askedById      String       @map("asked_by_id") @db.VarChar(36)
+  question       String       @db.Text
+  answer         String?      @db.Text
+  answeredById   String?      @map("answered_by_id") @db.VarChar(36)
+  answeredAt     DateTime?    @map("answered_at")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+  club           Club         @relation(fields: [clubId], references: [id])
+  recoveryPlan   RecoveryPlan @relation(fields: [recoveryPlanId], references: [id])
+  askedBy        User         @relation(fields: [askedById], references: [id])
+  answeredBy     Staff?       @relation(fields: [answeredById], references: [id])
+
+  @@index([clubId, recoveryPlanId])
+  @@map("recovery_questions")
+}
+
+model SupportMessage {
+  id        String    @id @default(uuid()) @db.VarChar(36)
+  clubId    String    @map("club_id") @db.VarChar(36)
+  userId    String    @map("user_id") @db.VarChar(36)
+  body      String    @db.Text
+  closedAt  DateTime? @map("closed_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  club      Club      @relation(fields: [clubId], references: [id])
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@index([clubId, closedAt])
+  @@map("support_messages")
 }
