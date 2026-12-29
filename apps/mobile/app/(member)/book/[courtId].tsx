@@ -61,9 +61,9 @@ export default function Times() {
             <View style={{ gap: 10 }}>
               <T v="16S" accessibilityRole="header">{tr('2. Choose times for {day}', { day: fmtDay(day) })}</T>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', margin: -4, opacity: q.data ? 1 : 0.4 }}>
-                {v.slots.map((s) => {
+                {v.slots.filter((s) => !s.past).map((s) => {
                   const on = chosen.includes(s.hour);
-                  const label = on ? tr('Selected') : s.booked ? tr('Booked') : s.past ? tr('Passed') : tr('Available');
+                  const label = on ? tr('Selected') : s.booked ? tr('Booked') : tr('Available');
                   return (
                     <View key={s.hour} style={{ width: '33.33%', padding: 4 }}>
                       <Tap onPress={() => (s.available && q.data ? setPicked(toggleHour(chosen, s.hour)) : undefined)} label={`${fmtHour(s.hour)}, ${label}`} accessibilityState={{ selected: on, disabled: !s.available }} testID={`slot-${s.hour}`}
@@ -75,6 +75,7 @@ export default function Times() {
                   );
                 })}
               </View>
+              {v.slots.every((s) => s.past) ? <T v="14M" c="steel">{tr('The court is closed for today. Choose another day.')}</T> : null}
               <T v="12M" c="steel">{tr('Tap a time to select it, tap again to remove. Up to 5 hours in a row.')}</T>
             </View>
           </>
