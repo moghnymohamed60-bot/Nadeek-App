@@ -26,12 +26,15 @@ export async function assertCanActFor(prisma: PrismaService, user: AuthUser, mem
   }
 }
 
-/** Whose training a member may look at: their own, or a child's. */
+/**
+ * Whose training a member may look at: their own, or that of a child. The club confirms the family
+ * link first, because a schedule tells where a child is.
+ */
 export async function trainingSubject(prisma: PrismaService, user: AuthUser, memberId?: string) {
   const own = requireMember(user);
   if (!memberId || memberId === own) return own;
   const link = await prisma.familyLink.findFirst({
-    where: { clubId: user.clubId, ownerMemberId: own, memberId, relation: 'CHILD' },
+    where: { clubId: user.clubId, ownerMemberId: own, memberId, relation: 'CHILD', guardianVerifiedAt: { not: null } },
   });
   if (!link) throw forbidden('You can only see your own training or your child’s');
   return memberId;

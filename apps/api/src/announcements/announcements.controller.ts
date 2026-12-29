@@ -1,10 +1,13 @@
-import { Controller, Get, HttpStatus, Param, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { AuthUser, ErrorCodes, PaginationQuerySchema } from '@sportex/shared';
+import { AuthUser, PaginationQuerySchema } from '@sportex/shared';
 import { CurrentUser } from '../common/decorators/auth.decorators';
-import { AppException } from '../common/exceptions/app.exception';
+import { notFound } from '../common/errors';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { PrismaService } from '../prisma/prisma.service';
+
+type PageQuery = { page: number; limit: number };
 
 @ApiTags('announcements')
 @ApiBearerAuth()
@@ -16,17 +19,16 @@ export class AnnouncementsController {
   @Get()
   async list(
     @CurrentUser() user: AuthUser,
-    @Query() query: Record<string, unknown>,
+    @Query(new ZodValidationPipe(PaginationQuerySchema)) { page, limit }: PageQuery,
   ) {
-    const { page, limit } = PaginationQuerySchema.parse(query);
     const [items, total] = await Promise.all([
       this.prisma.announcement.findMany({
-        where: { clubId: user.clubId },
+        where: { clubId: user.clubId, publishedAt: { lte: new Date() } },
         orderBy: { publishedAt: 'desc' },
         skip: (page - 1) * limit,
         take: limit,
       }),
-      this.prisma.announcement.count({ where: { clubId: user.clubId } }),
+      this.prisma.announcement.count({ where: { clubId: user.clubId, publishedAt: { lte: new Date() } } }),
     ]);
     return { items, total, page, limit };
   }
@@ -36,13 +38,7 @@ export class AnnouncementsController {
     const item = await this.prisma.announcement.findFirst({
       where: { id, clubId: user.clubId },
     });
-    if (!item) {
-      throw new AppException(
-        ErrorCodes.NOT_FOUND,
-        'Announcement not found',
-        HttpStatus.NOT_FOUND,
-      );
-    }
+    if (!item) throw notFound('Announcement');
     return item;
   }
 }

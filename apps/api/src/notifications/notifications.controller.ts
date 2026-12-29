@@ -1,9 +1,13 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { AuthUser, PaginationQuerySchema } from '@sportex/shared';
+import { AuthUser, PaginationQuerySchema, PushTokenSchema } from '@sportex/shared';
 import { CurrentUser } from '../common/decorators/auth.decorators';
+import { ZBody } from '../common/decorators/zbody.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { PrismaService } from '../prisma/prisma.service';
+
+type PageQuery = { page: number; limit: number };
 
 @ApiTags('notifications')
 @ApiBearerAuth()
@@ -15,9 +19,8 @@ export class NotificationsController {
   @Get()
   async list(
     @CurrentUser() user: AuthUser,
-    @Query() query: Record<string, unknown>,
+    @Query(new ZodValidationPipe(PaginationQuerySchema)) { page, limit }: PageQuery,
   ) {
-    const { page, limit } = PaginationQuerySchema.parse(query);
     const where = { clubId: user.clubId, userId: user.id };
     const [items, total, unreadCount] = await Promise.all([
       this.prisma.notification.findMany({
@@ -53,16 +56,15 @@ export class NotificationsController {
   @Post('push-token')
   async registerPushToken(
     @CurrentUser() user: AuthUser,
-    @Body() body: { token: string; platform: string },
+    @ZBody(PushTokenSchema) body: { token: string; platform: string },
   ) {
-    if (!body?.token) return { ok: false };
     await this.prisma.pushToken.upsert({
       where: { token: body.token },
       create: {
         clubId: user.clubId,
         userId: user.id,
         token: body.token,
-        platform: body.platform || 'expo',
+        platform: body.platform,
       },
       update: { userId: user.id, clubId: user.clubId },
     });

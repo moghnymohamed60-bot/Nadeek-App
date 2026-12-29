@@ -1,7 +1,8 @@
+# docker compose up starts the whole system with demo data:
+# API http://localhost:3001/api/docs, console http://localhost:3000, mail http://localhost:8025
 services:
   mysql:
     image: mysql:8.0
-    container_name: sportex-mysql
     restart: unless-stopped
     environment:
       MYSQL_ROOT_PASSWORD: root_dev_password
@@ -9,54 +10,103 @@ services:
       MYSQL_USER: sportex
       MYSQL_PASSWORD: sportex_dev
     ports:
-      - "3306:3306"
+      - "${MYSQL_PORT:-3307}:3306"
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "sportex", "-psportex_dev"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "sportex", "-psportex_dev"]
       interval: 5s
       timeout: 5s
-      retries: 20
+      retries: 30
 
   minio:
     image: minio/minio:latest
-    container_name: sportex-minio
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-minioadmin}
     ports:
       - "9000:9000"
       - "9001:9001"
     volumes:
       - minio_data:/data
-    healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
 
   minio-init:
     image: minio/mc:latest
-    container_name: sportex-minio-init
     depends_on:
-      minio:
-        condition: service_healthy
+      - minio
     entrypoint: >
       /bin/sh -c "
-      mc alias set local http://minio:9000 minioadmin minioadmin;
-      mc mb --ignore-existing local/sportex-files;
-      exit 0;
+      until mc alias set local http://minio:9000 ${S3_ACCESS_KEY:-minioadmin} ${S3_SECRET_KEY:-minioadmin}; do sleep 1; done;
+      mc mb --ignore-existing local/${S3_BUCKET:-sportex-files}
       "
 
   mailpit:
     image: axllent/mailpit:latest
-    container_name: sportex-mailpit
     restart: unless-stopped
     ports:
       - "1025:1025"
       - "8025:8025"
+
+  api:
+    build:
+      context: .
+      target: api
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: mysql://sportex:sportex_dev@mysql:3306/sportex
+      SEED_DEMO: ${SEED_DEMO:-true}
+      API_PORT: 3001
+      API_PUBLIC_URL: ${API_PUBLIC_URL:-http://localhost:3001/api/v1}
+      CONSOLE_PUBLIC_URL: ${CONSOLE_PUBLIC_URL:-http://localhost:3000}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-change-me-access-secret-min-32-chars-dev}
+      QR_SIGNING_SECRET: ${QR_SIGNING_SECRET:-change-me-qr-secret-min-32-chars-dev}
+      S3_ENDPOINT: http://minio:9000
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://localhost:9000}
+      S3_REGION: ${S3_REGION:-eu-central-1}
+      S3_BUCKET: ${S3_BUCKET:-sportex-files}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-minioadmin}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-minioadmin}
+      S3_FORCE_PATH_STYLE: "true"
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_FROM: ${SMTP_FROM:-no-reply@sportex.app}
+      PUSH_ENABLED: ${PUSH_ENABLED:-false}
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
+      PAYMOB_SECRET_KEY: ${PAYMOB_SECRET_KEY:-}
+      PAYMOB_PUBLIC_KEY: ${PAYMOB_PUBLIC_KEY:-}
+      PAYMOB_INTEGRATION_ID: ${PAYMOB_INTEGRATION_ID:-}
+      PAYMOB_WALLET_INTEGRATION_ID: ${PAYMOB_WALLET_INTEGRATION_ID:-}
+      PAYMOB_HMAC_SECRET: ${PAYMOB_HMAC_SECRET:-}
+      PAYMOB_WEBHOOK_URL: ${PAYMOB_WEBHOOK_URL:-}
+      PAYMOB_REDIRECT_URL: ${PAYMOB_REDIRECT_URL:-}
+    ports:
+      - "${API_PORT:-3001}:3001"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3001/api/v1/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  console:
+    build:
+      context: .
+      target: console
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3001/api/v1}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
 
 volumes:
   mysql_data:

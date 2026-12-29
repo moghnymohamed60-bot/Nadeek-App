@@ -5,5 +5,6 @@ import { RegistrationsService } from './registrations.service';
 @Module({
   controllers: [RegistrationsController],
   providers: [RegistrationsService],
+  exports: [RegistrationsService],
 })
 export class RegistrationsModule {}

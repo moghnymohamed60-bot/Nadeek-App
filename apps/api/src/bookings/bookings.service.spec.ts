@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { BookingsService, calculateRefundAmount } from './bookings.service';
-import { AppException } from '../common/exceptions/app.exception';
+import { addDays, ymdOf } from '@sportex/shared';
 
 describe('BookingsService', () => {
   let service: BookingsService;
@@ -23,10 +23,11 @@ describe('BookingsService', () => {
       booking: {
         findUnique: vi.fn(),
         findFirst: vi.fn(),
+        findMany: vi.fn().mockResolvedValue([]),
         create: vi.fn(),
-        update: vi.fn(),
+        updateMany: vi.fn(),
       },
-      bookingSlotLock: { create: vi.fn(), deleteMany: vi.fn() },
+      bookingSlotLock: { deleteMany: vi.fn() },
       payment: { findFirst: vi.fn() },
       $transaction: vi.fn((fn: any) => fn(prisma)),
     };
@@ -35,7 +36,10 @@ describe('BookingsService', () => {
       refundPayment: vi.fn(),
     };
     notifications = { createForUser: vi.fn() };
-    service = new BookingsService(prisma, paymentsService, notifications);
+    service = new BookingsService(prisma, paymentsService, notifications, {
+      tz: async () => 'Africa/Cairo',
+      today: async () => ymdOf(new Date(), 'Africa/Cairo'),
+    } as any);
   });
 
   it('throws SLOT_TAKEN when BookingSlotLock hits P2002 unique constraint', async () => {
@@ -43,32 +47,33 @@ describe('BookingsService', () => {
       id: 'court-1',
       name: 'Padel Court 1',
       pricePerHourEgp: 450,
+      depositPercent: 25,
       openHour: 8,
       closeHour: 23,
     });
-    prisma.booking.create.mockResolvedValue({ id: 'book-1', court: { name: 'Padel Court 1' } });
-    prisma.bookingSlotLock.create.mockRejectedValue({ code: 'P2002' });
+    prisma.booking.create.mockRejectedValue({ code: 'P2002' });
 
     await expect(
       service.createBooking(user, {
         courtId: 'court-1',
-        bookingDate: '2026-12-30',
+        bookingDate: addDays(ymdOf(new Date(), 'Africa/Cairo'), 2),
         startHour: 18,
         durationHours: 1,
+        openSpots: false,
+        method: 'CARD',
       }),
-    ).rejects.toThrow(AppException);
+    ).rejects.toMatchObject({ response: { code: 'SLOT_TAKEN' } });
+    expect(paymentsService.createPayment).not.toHaveBeenCalled();
   });
 
-  it('calculates refund policy accurately (100% >=24h, 50% >=4h, 0% <4h)', () => {
+  it('gives the deposit back 24 hours ahead, or within 10 minutes of paying', () => {
     const now = new Date('2026-12-29T10:00:00Z');
-    expect(
-      calculateRefundAmount(900, new Date('2026-12-30T12:00:00Z'), now),
-    ).toBe(900);
-    expect(
-      calculateRefundAmount(900, new Date('2026-12-29T18:00:00Z'), now),
-    ).toBe(450);
-    expect(
-      calculateRefundAmount(900, new Date('2026-12-29T11:00:00Z'), now),
-    ).toBe(0);
+    const refund = (start: string, paidAt?: string) =>
+      calculateRefundAmount(100, new Date(start), now, paidAt ? new Date(paidAt) : null);
+    expect(refund('2026-12-30T10:00:00Z')).toBe(100);
+    expect(refund('2026-12-30T09:59:00Z')).toBe(0);
+    expect(refund('2026-12-29T18:00:00Z', '2026-12-29T09:55:00Z')).toBe(100);
+    expect(refund('2026-12-29T18:00:00Z', '2026-12-29T09:45:00Z')).toBe(0);
+    expect(refund('2026-12-29T09:00:00Z', '2026-12-29T09:59:00Z')).toBe(0);
   });
 });

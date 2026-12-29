@@ -9,7 +9,7 @@ import { CurrentUser } from '../common/decorators/auth.decorators';
 import { ZBody } from '../common/decorators/zbody.decorator';
 import { invalid, notFound } from '../common/errors';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { assertCanActFor, requireMember } from '../common/members.access';
+import { requireMember } from '../common/members.access';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from './storage.service';
 
@@ -61,7 +61,12 @@ export class FilesController {
   @UseGuards(JwtAuthGuard)
   @Header('Cache-Control', 'private, max-age=300')
   async avatar(@CurrentUser() user: AuthUser, @Param('memberId') memberId: string) {
-    if (user.role === 'MEMBER') await assertCanActFor(this.prisma, user, [memberId]);
+    if (user.role === 'MEMBER' && memberId !== user.memberId) {
+      const link = await this.prisma.familyLink.findFirst({
+        where: { ownerMemberId: requireMember(user), memberId, guardianVerifiedAt: { not: null } },
+      });
+      if (!link) throw notFound('Photo');
+    }
     const member = await this.prisma.member.findFirst({
       where: { id: memberId, clubId: user.clubId },
       select: { avatarUrl: true },

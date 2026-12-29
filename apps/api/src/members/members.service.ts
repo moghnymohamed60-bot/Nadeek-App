@@ -1,45 +1,40 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
-import { AuthUser, ErrorCodes } from '@sportex/shared';
-import { AppException } from '../common/exceptions/app.exception';
+import { Injectable } from '@nestjs/common';
+import { addDays, ageOn, AuthUser, dateOnly, daysBetween, weekStart, ymd, ymdOf, zonedToUtc } from '@sportex/shared';
+import { ClockService } from '../clock/clock.service';
+import { notFound } from '../common/errors';
+import { holdsOf, requireMember, trainingSubject } from '../common/members.access';
 import { PrismaService } from '../prisma/prisma.service';
+import { attendanceOf, averageRating, monthlyProgress, positionOf, sortTable, StatRow } from '../training/training.stats';
+
+const MATCH_MS = 90 * 60_000;
 
 @Injectable()
 export class MembersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly clock: ClockService,
+  ) {}
 
   async getProfile(user: AuthUser) {
     const member = await this.prisma.member.findFirst({
-      where: { userId: user.id, clubId: user.clubId, deletedAt: null },
+      where: { id: requireMember(user), clubId: user.clubId, deletedAt: null },
       include: {
-        memberships: {
-          include: { plan: true },
-          orderBy: { endDate: 'desc' },
-          take: 1,
-        },
-        ownedFamilyLinks: {
-          include: { member: true },
-        },
+        memberships: { include: { plan: true }, orderBy: { endDate: 'desc' }, take: 1 },
+        ownedFamilyLinks: { include: { member: true }, orderBy: { createdAt: 'asc' } },
         teamPlayers: {
           where: { status: 'ACTIVE' },
-          include: {
-            team: { include: { sport: true } },
-            clearances: { orderBy: { issuedAt: 'desc' }, take: 1 },
-          },
+          include: { team: { include: { sport: true } } },
+          orderBy: { joinedAt: 'asc' },
         },
       },
     });
-
-    if (!member) {
-      throw new AppException(
-        ErrorCodes.NOT_FOUND,
-        'Member profile not found',
-        HttpStatus.NOT_FOUND,
-      );
-    }
-
-    const birthYear = member.birthDate.getUTCFullYear();
-    const age = new Date().getUTCFullYear() - birthYear;
-
+    if (!member) throw notFound('Member');
+    const today = await this.clock.today(user.clubId);
+    const [holds, unread] = await Promise.all([
+      holdsOf(this.prisma, user.clubId, member.teamPlayers.map((p) => p.id)),
+      this.prisma.notification.count({ where: { userId: user.id, readAt: null } }),
+    ]);
+    const latest = member.memberships[0];
     return {
       id: member.id,
       membershipNo: member.membershipNo,
@@ -47,264 +42,423 @@ export class MembersService {
       email: user.email,
       phone: member.phone,
       type: member.type,
-      birthDate: member.birthDate,
-      age,
-      activeMembership: member.memberships[0] ?? null,
-      family: member.ownedFamilyLinks.map((fl) => ({
-        id: fl.id,
-        relation: fl.relation,
-        member: {
-          id: fl.member.id,
-          membershipNo: fl.member.membershipNo,
-          fullName: fl.member.fullName,
-          type: fl.member.type,
-          birthDate: fl.member.birthDate,
-        },
+      birthDate: ymd(member.birthDate),
+      age: ageOn(member.birthDate, today),
+      joinedOn: member.joinedOn ? ymd(member.joinedOn) : null,
+      hasPhoto: Boolean(member.avatarUrl),
+      unread,
+      membership: latest
+        ? {
+            startDate: ymd(latest.startDate),
+            endDate: ymd(latest.endDate),
+            active: ymd(latest.endDate) >= today && latest.status !== 'SUSPENDED',
+            planName: latest.plan.name,
+            priceEgp: latest.plan.priceEgp,
+          }
+        : null,
+      family: member.ownedFamilyLinks.map((l) => ({
+        linkId: l.id,
+        relation: l.relation,
+        verified: Boolean(l.guardianVerifiedAt),
+        memberId: l.member.id,
+        membershipNo: l.member.membershipNo,
+        fullName: l.member.fullName,
+        gender: l.member.gender,
+        type: l.member.type,
+        birthDate: ymd(l.member.birthDate),
       })),
-      teams: member.teamPlayers.map((tp) => ({
-        playerId: tp.id,
-        teamId: tp.teamId,
-        teamName: tp.team.name,
-        sportName: tp.team.sport.name,
-        ageGroup: tp.team.ageGroup,
-        jerseyNumber: tp.jerseyNumber,
-        clearanceStatus: tp.clearances[0]?.status ?? 'CLEARED',
+      teams: member.teamPlayers.map((p) => ({
+        playerId: p.id,
+        teamId: p.teamId,
+        teamName: p.team.name,
+        sportId: p.team.sportId,
+        sportName: p.team.sport.name,
+        ageGroup: p.team.ageGroup,
+        season: p.team.season,
+        jerseyNumber: p.jerseyNumber,
+        position: p.position,
+        joinedAt: p.joinedAt,
+        clearanceStatus: holds.get(p.id)?.status ?? 'CLEARED',
       })),
     };
   }
 
-  async getSchedule(user: AuthUser, day?: string) {
-    const member = await this.prisma.member.findFirst({
-      where: { userId: user.id, clubId: user.clubId, deletedAt: null },
-      include: {
-        teamPlayers: { where: { status: 'ACTIVE' } },
-        ownedFamilyLinks: {
-          include: {
-            member: { include: { teamPlayers: { where: { status: 'ACTIVE' } } } },
-          },
-        },
-      },
-    });
-    if (!member) return { items: [] };
-
-    const teamIds = new Set<string>();
-    for (const tp of member.teamPlayers) teamIds.add(tp.teamId);
-    for (const fl of member.ownedFamilyLinks) {
-      for (const tp of fl.member.teamPlayers) teamIds.add(tp.teamId);
-    }
-    const teamIdList = Array.from(teamIds);
-    if (teamIdList.length === 0) return { items: [] };
-
-    const [sessions, matches] = await Promise.all([
-      this.prisma.session.findMany({
-        where: { clubId: user.clubId, teamId: { in: teamIdList } },
-        include: { team: { include: { sport: true } } },
-        orderBy: { startTime: 'asc' },
+  async getHome(user: AuthUser) {
+    const profile = await this.getProfile(user);
+    const today = await this.clock.today(user.clubId);
+    const [schedule, latest, events] = await Promise.all([
+      this.getSchedule(user, today, addDays(today, 13)),
+      this.prisma.announcement.findMany({
+        where: { clubId: user.clubId, publishedAt: { lte: new Date() } },
+        orderBy: { publishedAt: 'desc' },
+        take: 20,
       }),
-      // Single source of truth for matches (fixes Section 12 design issue #3)
-      this.prisma.match.findMany({
-        where: { clubId: user.clubId, teamId: { in: teamIdList } },
-        include: { team: { include: { sport: true } } },
-        orderBy: { matchDate: 'asc' },
+      this.prisma.announcement.findMany({
+        where: { clubId: user.clubId, eventDate: { gte: dateOnly(today) } },
+        orderBy: { eventDate: 'asc' },
+        take: 3,
       }),
     ]);
+    const days = [...new Set(schedule.items.map((i) => i.day))].slice(0, 2);
+    const event = (a: (typeof events)[number]) => ({
+      id: a.id,
+      title: a.title,
+      day: ymd(a.eventDate!),
+      place: a.eventPlace,
+      time: a.eventTime,
+    });
+    return {
+      profile,
+      today,
+      news: latest.filter((a) => a.imageUrl).slice(0, 3),
+      announcement: latest.find((a) => !a.imageUrl) ?? latest[0] ?? null,
+      events: events.map(event),
+      nextDay: days[0] ?? null,
+      sessions: schedule.items.filter((i) => i.day === days[0]),
+      following: schedule.items.filter((i) => days[1] && i.day === days[1]),
+      newsThisWeek: latest.filter((a) => ymd(a.publishedAt) >= addDays(today, -7)).length,
+    };
+  }
 
-    const dayNames = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-
-    const combined = [
+  /** Sessions and league matches of the member and the member's children. */
+  async getSchedule(user: AuthUser, from?: string, to?: string) {
+    const memberId = requireMember(user);
+    const [tz, today] = await Promise.all([this.clock.tz(user.clubId), this.clock.today(user.clubId)]);
+    const start = from ?? weekStart(today);
+    const end = to ?? addDays(start, 6);
+    const children = await this.prisma.familyLink.findMany({
+      where: { clubId: user.clubId, ownerMemberId: memberId, relation: 'CHILD', guardianVerifiedAt: { not: null } },
+    });
+    const players = await this.prisma.teamPlayer.findMany({
+      where: {
+        clubId: user.clubId,
+        status: 'ACTIVE',
+        memberId: { in: [memberId, ...children.map((c) => c.memberId)] },
+      },
+      include: { team: { include: { sport: true } }, member: { select: { fullName: true } } },
+    });
+    const teamIds = [...new Set(players.map((p) => p.teamId))];
+    const range = { gte: zonedToUtc(start, 0, 0, tz), lt: zonedToUtc(addDays(end, 1), 0, 0, tz) };
+    const [sessions, matches] = await Promise.all([
+      this.prisma.session.findMany({
+        where: { clubId: user.clubId, teamId: { in: teamIds }, startTime: range },
+      }),
+      this.prisma.match.findMany({
+        where: {
+          clubId: user.clubId,
+          teamId: { in: teamIds },
+          matchDate: range,
+          status: { not: 'CANCELLED' },
+        },
+      }),
+    ]);
+    const context = (teamId: string) => {
+      const mine = players.filter((p) => p.teamId === teamId);
+      return {
+        teamName: mine[0].team.name,
+        sportName: mine[0].team.sport.name,
+        playerNames: mine.filter((p) => p.memberId !== memberId).map((p) => p.member.fullName),
+      };
+    };
+    const items = [
       ...sessions.map((s) => ({
         id: s.id,
-        kind: 'SESSION' as const,
+        kind: s.type as 'COURT' | 'GYM' | 'REST' | 'MATCH',
         title: s.title,
-        teamName: s.team.name,
-        sportName: s.team.sport.name,
-        startTime: s.startTime.toISOString(),
-        endTime: s.endTime.toISOString(),
-        day: dayNames[s.startTime.getUTCDay()],
+        startTime: s.startTime,
+        endTime: s.endTime,
+        day: ymdOf(s.startTime, tz),
         location: s.location,
         drills: (s.drills as string[] | null) ?? [],
+        notes: s.notes,
+        competition: null as string | null,
+        ...context(s.teamId),
       })),
       ...matches.map((m) => ({
         id: m.id,
         kind: 'MATCH' as const,
-        title: `${m.team.name} vs ${m.opponent}`,
-        teamName: m.team.name,
-        sportName: m.team.sport.name,
-        startTime: m.matchDate.toISOString(),
-        endTime: new Date(m.matchDate.getTime() + 90 * 60_000).toISOString(),
-        day: dayNames[m.matchDate.getUTCDay()],
-        location: m.location ?? 'Club Stadium',
-        competition: m.competition,
+        title: `Match day: ${m.opponent}`,
+        startTime: m.matchDate,
+        endTime: new Date(m.matchDate.getTime() + MATCH_MS),
+        day: ymdOf(m.matchDate, tz),
+        location: m.location ?? 'Club courts',
         drills: [] as string[],
+        notes: null as string | null,
+        competition: m.competition as string | null,
+        ...context(m.teamId),
       })),
-    ].sort((a, b) => a.startTime.localeCompare(b.startTime));
-
-    const filtered = day
-      ? combined.filter((item) => item.day === day.toUpperCase())
-      : combined;
-
-    return { items: filtered };
-  }
-
-  async getDashboard(user: AuthUser) {
-    const member = await this.prisma.member.findFirst({
-      where: { userId: user.id, clubId: user.clubId, deletedAt: null },
-      include: {
-        teamPlayers: {
-          where: { status: 'ACTIVE' },
-          include: { team: true },
-        },
-      },
-    });
-    if (!member || member.teamPlayers.length === 0) {
-      return {
-        hasTeam: false,
-        attendancePercent: 0,
-        averageRating: 0,
-        sessionsCount: 0,
-        recentMatches: [],
-        coachFeedback: [],
-        upNext: null,
-      };
-    }
-
-    const playerIds = member.teamPlayers.map((tp) => tp.id);
-    const teamIds = member.teamPlayers.map((tp) => tp.teamId);
-
-    const [attendances, ratings, comments, matches, nextSession] =
-      await Promise.all([
-        this.prisma.attendance.findMany({
-          where: { clubId: user.clubId, playerId: { in: playerIds } },
-        }),
-        this.prisma.playerRating.findMany({
-          where: { clubId: user.clubId, playerId: { in: playerIds } },
-          orderBy: { createdAt: 'desc' },
-        }),
-        this.prisma.coachComment.findMany({
-          where: { clubId: user.clubId, playerId: { in: playerIds } },
-          include: { coach: true },
-          orderBy: { createdAt: 'desc' },
-          take: 5,
-        }),
-        this.prisma.match.findMany({
-          where: {
-            clubId: user.clubId,
-            teamId: { in: teamIds },
-            status: 'COMPLETED',
-          },
-          orderBy: { matchDate: 'desc' },
-          take: 5,
-        }),
-        this.prisma.session.findFirst({
-          where: {
-            clubId: user.clubId,
-            teamId: { in: teamIds },
-            startTime: { gte: new Date('2026-12-01T00:00:00Z') },
-          },
-          orderBy: { startTime: 'asc' },
-        }),
-      ]);
-
-    const presentCount = attendances.filter(
-      (a) => a.status === 'PRESENT' || a.status === 'LATE',
-    ).length;
-    const attendancePercent =
-      attendances.length > 0
-        ? Math.round((presentCount / attendances.length) * 100)
-        : 100;
-
-    const averageRating =
-      ratings.length > 0
-        ? Number(
-            (
-              ratings.reduce((sum, r) => sum + r.rating, 0) / ratings.length
-            ).toFixed(1),
-          )
-        : 0;
-
+    ].sort((a, b) => a.startTime.getTime() - b.startTime.getTime());
     return {
-      hasTeam: true,
-      teamName: member.teamPlayers[0].team.name,
-      attendancePercent,
-      averageRating,
-      sessionsCount: attendances.length,
-      recentMatches: matches,
-      coachFeedback: comments.map((c) => ({
-        id: c.id,
-        comment: c.comment,
-        coachName: c.coach.fullName,
-        createdAt: c.createdAt,
-      })),
-      upNext: nextSession,
+      from: start,
+      to: end,
+      today,
+      teams: [...new Set(players.map((p) => p.team.name))],
+      items,
     };
   }
 
-  async getStandings(user: AuthUser) {
-    const member = await this.prisma.member.findFirst({
-      where: { userId: user.id, clubId: user.clubId, deletedAt: null },
-      include: {
-        teamPlayers: { where: { status: 'ACTIVE' }, include: { team: true } },
-      },
+  private async player(user: AuthUser, memberId?: string) {
+    const subject = await trainingSubject(this.prisma, user, memberId);
+    return this.prisma.teamPlayer.findFirst({
+      where: { clubId: user.clubId, memberId: subject, status: 'ACTIVE' },
+      include: { team: { include: { sport: true } }, member: true },
+      orderBy: { joinedAt: 'asc' },
     });
+  }
 
-    const competition =
-      member?.teamPlayers[0]?.team.leagueName ?? 'Cairo Youth League U16';
-
-    const [standings, results, scorers] = await Promise.all([
-      this.prisma.standing.findMany({
-        where: { clubId: user.clubId, competition },
-        orderBy: [{ points: 'desc' }, { goalsFor: 'desc' }],
+  async getDashboard(user: AuthUser, memberId?: string) {
+    const player = await this.player(user, memberId);
+    if (!player) return { hasTeam: false as const };
+    const { clubId } = user;
+    const tz = await this.clock.tz(clubId);
+    const now = new Date();
+    const [attendance, stats, comment, sessions, nextMatches, sessionRatings] = await Promise.all([
+      this.prisma.attendance.findMany({
+        where: { clubId, playerId: player.id },
+        include: { session: { select: { startTime: true } } },
+      }),
+      this.prisma.playerStat.findMany({
+        where: { clubId, playerId: player.id, match: { status: 'COMPLETED' } },
+        include: { match: true },
+        orderBy: { match: { matchDate: 'desc' } },
+      }),
+      this.prisma.coachComment.findFirst({
+        where: { clubId, playerId: player.id },
+        include: { coach: { select: { fullName: true } } },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.session.findMany({
+        where: { clubId, teamId: player.teamId, type: { not: 'REST' }, endTime: { gte: now } },
+        orderBy: { startTime: 'asc' },
+        take: 3,
       }),
       this.prisma.match.findMany({
-        where: { clubId: user.clubId, competition },
-        orderBy: { matchDate: 'desc' },
-        take: 10,
+        where: { clubId, teamId: player.teamId, status: 'SCHEDULED', matchDate: { gte: now } },
+        orderBy: { matchDate: 'asc' },
+        take: 3,
       }),
-      this.prisma.matchScorer.findMany({
-        where: { clubId: user.clubId },
-        include: { player: { include: { member: true } } },
-        orderBy: { goals: 'desc' },
-        take: 10,
+      this.prisma.playerRating.findMany({
+        where: { clubId, playerId: player.id },
+        include: { session: { select: { title: true, startTime: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 5,
       }),
     ]);
-
+    const rows: StatRow[] = stats.map((s) => ({
+      day: ymdOf(s.match.matchDate, tz),
+      ratingPercent: s.ratingPercent,
+      assists: s.assists,
+      metrics: s.metrics as unknown as StatRow['metrics'],
+    }));
+    const byMonth = new Map<string, { status: string }[]>();
+    for (const a of attendance) {
+      const month = ymdOf(a.session.startTime, tz).slice(0, 7);
+      byMonth.set(month, [...(byMonth.get(month) ?? []), a]);
+    }
     return {
-      competition,
-      standings,
-      results,
-      scorers: scorers.map((s) => ({
-        id: s.id,
-        playerName: s.player.member.fullName,
-        goals: s.goals,
+      hasTeam: true as const,
+      player: {
+        fullName: player.member.fullName,
+        position: player.position,
+        jerseyNumber: player.jerseyNumber,
+        joinedAt: player.joinedAt,
+      },
+      team: { name: player.team.name, season: player.team.season, sportName: player.team.sport.name },
+      attendance: {
+        ...attendanceOf(attendance),
+        months: [...byMonth]
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([month, list]) => ({ month, ...attendanceOf(list) })),
+      },
+      averageRating: averageRating(rows),
+      progress: monthlyProgress(rows),
+      upNext: [
+        ...sessions.map((s) => ({
+          id: s.id,
+          title: s.title,
+          startTime: s.startTime,
+          location: s.location,
+        })),
+        ...nextMatches.map((m) => ({
+          id: m.id,
+          title: `Match day: ${m.opponent}`,
+          startTime: m.matchDate,
+          location: m.location ?? '',
+        })),
+      ]
+        .sort((a, b) => a.startTime.getTime() - b.startTime.getTime())
+        .slice(0, 3),
+      games: stats.slice(0, 6).map((s) => ({
+        matchId: s.matchId,
+        opponent: s.match.opponent,
+        day: ymdOf(s.match.matchDate, tz),
+        scoreFor: s.match.scoreFor,
+        scoreAgainst: s.match.scoreAgainst,
+        points: s.points,
         assists: s.assists,
+        ratingPercent: s.ratingPercent,
       })),
+      sessionRatings: sessionRatings.map((r) => ({
+        title: r.session.title,
+        day: ymdOf(r.session.startTime, tz),
+        rating: r.rating,
+      })),
+      feedback: comment
+        ? { comment: comment.comment, coachName: comment.coach.fullName, day: ymdOf(comment.createdAt, tz) }
+        : null,
     };
   }
 
+  async getStandings(user: AuthUser, memberId?: string) {
+    const player = await this.player(user, memberId);
+    if (!player?.team.leagueName) return { hasLeague: false as const };
+    return {
+      hasLeague: true as const,
+      myPlayerId: player.id,
+      ...(await this.leagueOf(user.clubId, player.teamId)),
+    };
+  }
+
+  /** The league page of one team. The coach's result screens use it too. */
+  async leagueOf(clubId: string, teamId: string) {
+    const team = await this.prisma.team.findFirstOrThrow({ where: { id: teamId, clubId } });
+    const competition = team.leagueName ?? '';
+    const tz = await this.clock.tz(clubId);
+    const [table, next, results] = await Promise.all([
+      this.prisma.standing.findMany({ where: { clubId, competition } }),
+      this.prisma.match.findFirst({
+        where: { clubId, teamId, status: 'SCHEDULED' },
+        orderBy: { matchDate: 'asc' },
+      }),
+      this.prisma.match.findMany({
+        where: { clubId, teamId, status: 'COMPLETED' },
+        orderBy: { matchDate: 'desc' },
+        include: {
+          scorers: { include: { player: { include: { member: { select: { fullName: true } } } } } },
+        },
+        take: 40,
+      }),
+    ]);
+    const recent = results.slice(0, 5);
+    const totals = new Map<string, { playerId: string; name: string; position: string | null; points: number }>();
+    for (const s of recent.flatMap((m) => m.scorers)) {
+      const entry = totals.get(s.playerId) ?? {
+        playerId: s.playerId,
+        name: s.player.member.fullName,
+        position: s.player.position,
+        points: 0,
+      };
+      entry.points += s.points;
+      totals.set(s.playerId, entry);
+    }
+    const brief = (m: (typeof results)[number]) => {
+      const top = [...m.scorers].sort((a, b) => b.points - a.points)[0];
+      return {
+        id: m.id,
+        opponent: m.opponent,
+        day: ymdOf(m.matchDate, tz),
+        round: m.round,
+        homeAway: m.homeAway,
+        scoreFor: m.scoreFor!,
+        scoreAgainst: m.scoreAgainst!,
+        note: m.note,
+        topScorer: top ? { name: top.player.member.fullName, points: top.points } : null,
+      };
+    };
+    const last = next && results.find((m) => m.opponent === next.opponent);
+    return {
+      team: { id: team.id, name: team.name, season: team.season },
+      competition,
+      position: positionOf(table, teamId),
+      table: sortTable(table).map((r, i) => ({ ...r, place: i + 1, isUs: r.teamId === teamId })),
+      nextMatch: next
+        ? {
+            id: next.id,
+            opponent: next.opponent,
+            startTime: next.matchDate,
+            day: ymdOf(next.matchDate, tz),
+            location: next.location,
+            homeAway: next.homeAway,
+            round: next.round,
+          }
+        : null,
+      lastMeeting: last ? brief(last) : null,
+      results: recent.map(brief),
+      scorers: [...totals.values()].sort((a, b) => b.points - a.points).slice(0, 8),
+      gamesCounted: recent.length,
+    };
+  }
+
+  /** Everything the club stores about the member (PDPL right of access). */
   async exportMyData(user: AuthUser) {
-    const member = await this.prisma.member.findFirst({
-      where: { userId: user.id, clubId: user.clubId },
-      include: {
-        memberships: true,
-        bookings: true,
-        payments: true,
-        visitorInvites: true,
-        tripBookings: true,
-      },
+    const memberId = requireMember(user);
+    const own = { clubId: user.clubId, memberId };
+    const players = await this.prisma.teamPlayer.findMany({
+      where: own,
+      include: { team: { select: { name: true } }, attendance: true, playerStats: true, coachComments: true },
     });
+    const playerIds = players.map((p) => p.id);
+    const [member, memberships, bookings, trips, payments, invites, registrations, notifications, medical] =
+      await Promise.all([
+        this.prisma.member.findUnique({ where: { id: memberId } }),
+        this.prisma.membership.findMany({ where: own }),
+        this.prisma.booking.findMany({ where: own }),
+        this.prisma.tripBooking.findMany({ where: own }),
+        this.prisma.payment.findMany({ where: own, include: { refunds: true } }),
+        this.prisma.visitorInvite.findMany({ where: own }),
+        this.prisma.teamRegistration.findMany({ where: own }),
+        this.prisma.notification.findMany({ where: { userId: user.id } }),
+        this.prisma.recoveryPlan.findMany({
+          where: { clubId: user.clubId, playerId: { in: playerIds }, sentAt: { not: null } },
+        }),
+      ]);
     await this.prisma.auditLog.create({
       data: {
         clubId: user.clubId,
         actorUserId: user.id,
         action: 'PDPL_DATA_EXPORT',
         resourceType: 'Member',
-        resourceId: member?.id ?? user.id,
+        resourceId: memberId,
       },
     });
     return {
       exportedAt: new Date().toISOString(),
       user: { id: user.id, email: user.email, role: user.role },
-      member,
+      member, memberships, bookings, trips, payments, visitorInvites: invites, registrations,
+      training: players, recoveryPlans: medical, notifications,
+    };
+  }
+
+  async getMembership(user: AuthUser) {
+    const memberId = requireMember(user);
+    const [profile, today, main, lastPaid, request] = await Promise.all([
+      this.getProfile(user),
+      this.clock.today(user.clubId),
+      this.prisma.familyLink.findFirst({
+        where: { clubId: user.clubId, ownerMemberId: memberId, member: { type: 'MAIN' } },
+        include: { member: true },
+      }),
+      this.prisma.payment.findFirst({
+        where: { clubId: user.clubId, memberId, purpose: 'RENEWAL', status: 'SUCCEEDED' },
+        orderBy: { paidAt: 'desc' },
+      }),
+      this.prisma.membershipSwitchRequest.findFirst({
+        where: { clubId: user.clubId, memberId },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+    return {
+      profile,
+      today,
+      daysLeft: profile.membership ? Math.max(0, daysBetween(today, profile.membership.endDate)) : 0,
+      linkedTo: main
+        ? { fullName: main.member.fullName, membershipNo: main.member.membershipNo }
+        : null,
+      lastPaid: lastPaid ? { amountEgp: lastPaid.amountEgp, day: ymd(lastPaid.paidAt!) } : null,
+      canSwitch: profile.type === 'AFFILIATE' && profile.age >= 21,
+      switchRequest: request
+        ? { id: request.id, refCode: request.refCode, status: request.status, note: request.reviewNote }
+        : null,
     };
   }
 }

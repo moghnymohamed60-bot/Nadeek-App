@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+**/.next
+**/.expo
+**/generated
+**/.env
+**/.local-storage
+.git
+*.log
+apps/mobile

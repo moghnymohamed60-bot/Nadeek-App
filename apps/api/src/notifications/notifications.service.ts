@@ -47,7 +47,8 @@ export class NotificationsService {
     const member = await this.prisma.member.findFirst({
       where: { id: memberId, clubId: input.clubId },
       include: {
-        memberFamilyLinks: { where: { relation: 'CHILD' }, include: { ownerMember: true } },
+        memberFamilyLinks: { where: { relation: 'CHILD', guardianVerifiedAt: { not: null } },
+          include: { ownerMember: true }, },
       },
     });
     const users = member?.userId

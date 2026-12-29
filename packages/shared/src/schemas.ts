@@ -91,7 +91,7 @@ export const CreateBookingSchema = z.object({
   openSpots: z.boolean().default(false),
   method: z.enum(['CARD', 'WALLET']).default('CARD'),
 });
-export type CreateBookingInput = z.input<typeof CreateBookingSchema>;
+export type CreateBookingInput = z.infer<typeof CreateBookingSchema>;
 
 export const ConfirmMockPaymentSchema = z.object({
   cardNumber: z.string().max(30).optional(),
@@ -106,7 +106,7 @@ export const CreateRegistrationSchema = z.object({
   memberId: z.string().min(1).optional(),
   guardianConsent: z.boolean().default(false),
 });
-export type CreateRegistrationInput = z.input<typeof CreateRegistrationSchema>;
+export type CreateRegistrationInput = z.infer<typeof CreateRegistrationSchema>;
 
 export const RenewMembershipSchema = z.object({
   memberIds: z.array(Id).min(1, 'Choose at least one member').max(20),
@@ -264,7 +264,7 @@ export const RecoverySectionsSchema = z.object({
   returnDate: DaySchema,
   roadmap: z.array(z.object({ title: line, from: DaySchema, to: DaySchema.optional() })).min(1).max(8),
   checklist: z
-    .array(z.object({ key: z.string().min(1).max(60), title: line, detail: line, from: DaySchema.optional() }))
+    .array(z.object({ key: z.string().min(1).max(60), title: line, detail: line, from: DaySchema.optional(), times: z.number().int().min(1).max(6).default(1) }))
     .min(1)
     .max(15),
   youCan: z.array(line).max(12),
@@ -286,7 +286,7 @@ export const ClearanceSchema = z.object({
 });
 export const QuestionSchema = z.object({ question: z.string().trim().min(3).max(1000) });
 export const AnswerSchema = z.object({ answer: z.string().trim().min(2).max(2000) });
-export const TickSchema = z.object({ key: z.string().min(1).max(60), done: z.boolean() });
+export const TickSchema = z.object({ key: z.string().min(1).max(57), count: z.number().int().min(0).max(6) });
 
 export const ReviewSchema = z.object({
   decision: z.enum(['APPROVED', 'REJECTED']),

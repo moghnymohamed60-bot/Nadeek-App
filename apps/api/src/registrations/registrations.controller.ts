@@ -1,13 +1,9 @@
-import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import {
-  AuthUser,
-  CreateRegistrationInput,
-  CreateRegistrationSchema,
-} from '@sportex/shared';
+import { AuthUser, CreateRegistrationInput, CreateRegistrationSchema } from '@sportex/shared';
 import { CurrentUser } from '../common/decorators/auth.decorators';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { ZBody } from '../common/decorators/zbody.decorator';
+import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RegistrationsService } from './registrations.service';
 
 @ApiTags('registrations')
@@ -15,19 +11,23 @@ import { RegistrationsService } from './registrations.service';
 @UseGuards(JwtAuthGuard)
 @Controller('registrations')
 export class RegistrationsController {
-  constructor(private readonly registrationsService: RegistrationsService) {}
+  constructor(private readonly registrations: RegistrationsService) {}
 
   @Post()
   create(
     @CurrentUser() user: AuthUser,
-    @ZBody(CreateRegistrationSchema)
-    body: CreateRegistrationInput,
+    @ZBody(CreateRegistrationSchema) body: CreateRegistrationInput,
   ) {
-    return this.registrationsService.create(user, body);
+    return this.registrations.create(user, body);
   }
 
   @Get('me')
   listMine(@CurrentUser() user: AuthUser) {
-    return this.registrationsService.listMine(user);
+    return this.registrations.listMine(user);
+  }
+
+  @Get(':id')
+  getOne(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.registrations.getOne(user, id);
   }
 }

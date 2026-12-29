@@ -9,3 +9,4 @@ coverage/
 apps/api/generated/
 playwright-report/
 test-results/
+.local-storage/

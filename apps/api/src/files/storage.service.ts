@@ -1,10 +1,10 @@
-import { GetObjectCommand, HeadObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuthUser, MAX_DOCUMENT_BYTES, PresignInput } from '@sportex/shared';
 import { createHmac, randomUUID, timingSafeEqual } from 'crypto';
-import { mkdir, readFile, stat, writeFile } from 'fs/promises';
+import { mkdir, readFile, rm, stat, writeFile } from 'fs/promises';
 import { connect } from 'net';
 import { dirname, resolve, sep } from 'path';
 import { forbidden, invalid } from '../common/errors';
@@ -124,6 +124,11 @@ export class StorageService {
     if (this.isLocal) return readFile(this.localPath(fileKey));
     const res = await this.s3!.send(new GetObjectCommand({ Bucket: this.bucket, Key: fileKey }));
     return Buffer.from(await res.Body!.transformToByteArray());
+  }
+
+  async remove(fileKey: string) {
+    if (this.isLocal) await rm(this.localPath(fileKey), { force: true });
+    else await this.s3!.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: fileKey }));
   }
 
   /** Checks the real file type, then asks ClamAV when one is configured. */

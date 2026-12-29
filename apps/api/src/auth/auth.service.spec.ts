@@ -67,6 +67,7 @@ describe('AuthService', () => {
       clubSlug: 'gezira',
     });
 
+    if ('otpRequired' in res) throw new Error('No second step expected');
     expect(res.accessToken).toBe('jwt-token');
     expect(res.refreshToken).toBeTruthy();
     expect(res.user.role).toBe('MEMBER');
