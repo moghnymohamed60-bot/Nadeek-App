@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 export const colors = {
   navy: '#10182D',
   blue: '#176BFF',
@@ -5,61 +7,47 @@ export const colors = {
   lime: '#B7F34A',
   bg: '#F4F7F8',
   steel: '#56647A',
-  muted: '#66758A',
+  muted: '#5C6A7E',
   tint: '#E7F0FF',
+  greyTint: '#E3E7EE',
   limeTint: '#EAF9CC',
   limeDark: '#3F5F00',
   red: '#B42318',
-  redBright: '#BF2621',
   redTint: '#FDECEA',
+  green: '#1E7B3A',
+  greenTint: '#E6F5EA',
+  amber: '#6B4500',
+  amberIcon: '#8A5A00',
+  amberTint: '#FFF4DB',
+  amberBorder: '#EDC773',
   border: '#DDE4EA',
-  cardBorder: 'rgba(16, 24, 45, 0.08)',
-  inputBg: '#F6F8FB',
+  line: 'rgba(16, 24, 45, 0.07)',
+  field: '#F6F8FB',
+  bar: '#C9D4E3',
   overlay: 'rgba(15, 23, 46, 0.45)',
   white: '#FFFFFF',
-  onDarkText: '#F4F7FB',
-  onDarkMuted: '#B8C2D6',
+  onDark: '#F4F7FB',
+  onDarkMuted: 'rgba(244, 247, 251, 0.75)',
+  glass: 'rgba(255, 255, 255, 0.1)',
+  clear: 'transparent',
 } as const;
 
-export const radii = {
-  card: 16,
-  cardLg: 20,
-  sheet: 24,
-  button: 16,
-  input: 14,
-  pill: 14,
-  chip: 999,
+export type Color = keyof typeof colors;
+
+export const fonts = {
+  R: 'Cairo_400Regular',
+  M: 'Cairo_500Medium',
+  S: 'Cairo_600SemiBold',
+  B: 'Cairo_700Bold',
 } as const;
 
-export const spacing = {
-  xs: 4,
-  sm: 8,
-  md: 12,
-  lg: 16,
-  xl: 24,
-  xxl: 30,
-} as const;
-
-export const typography = {
-  regular: 'Cairo_400Regular',
-  medium: 'Cairo_500Medium',
-  semiBold: 'Cairo_600SemiBold',
-  bold: 'Cairo_700Bold',
-} as const;
-
-export const shadows = {
-  card: {
+export const softShadow = Platform.select({
+  web: { boxShadow: '0 3px 10px rgba(16, 24, 45, 0.05)' },
+  default: {
     shadowColor: '#10182D',
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 1,
   },
-  sheet: {
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    elevation: 8,
-  },
-} as const;
+}) as object;
