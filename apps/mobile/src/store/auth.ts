@@ -1,62 +1,70 @@
-import { create } from 'zustand';
-import * as SecureStore from 'expo-secure-store';
 import { AuthTokensResponse, AuthUser } from '@sportex/shared';
+import { create } from 'zustand';
+import { storage } from './storage';
 
-const ACCESS_KEY = 'sportex_access_token';
-const REFRESH_KEY = 'sportex_refresh_token';
-const USER_KEY = 'sportex_user';
+const ACCESS = 'sportex_access_token';
+const REFRESH = 'sportex_refresh_token';
+const USER = 'sportex_user';
+const BIOMETRIC = 'sportex_biometric';
 
 interface AuthState {
-  hydrated: boolean;
   accessToken: string | null;
   refreshToken: string | null;
   user: AuthUser | null;
-  hydrate: () => Promise<AuthUser | null>;
+  /** The phone asks for Face ID or the fingerprint before it opens the saved session. */
+  biometric: boolean;
+  hydrate: () => Promise<void>;
+  unlock: () => void;
   setAuth: (tokens: AuthTokensResponse) => Promise<void>;
+  setBiometric: (on: boolean) => Promise<void>;
   clearAuth: () => Promise<void>;
+  /** A saved session that waits for Face ID. */
+  locked: { accessToken: string; refreshToken: string; user: AuthUser } | null;
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
-  hydrated: false,
+export const useAuth = create<AuthState>((set, get) => ({
   accessToken: null,
   refreshToken: null,
   user: null,
+  biometric: false,
+  locked: null,
 
   hydrate: async () => {
     try {
-      const [accessToken, refreshToken, userRaw] = await Promise.all([
-        SecureStore.getItemAsync(ACCESS_KEY),
-        SecureStore.getItemAsync(REFRESH_KEY),
-        SecureStore.getItemAsync(USER_KEY),
-      ]);
-      const user = userRaw ? (JSON.parse(userRaw) as AuthUser) : null;
-      set({ hydrated: true, accessToken, refreshToken, user });
-      return user;
+      const [accessToken, refreshToken, user, biometric] = await Promise.all(
+        [ACCESS, REFRESH, USER, BIOMETRIC].map(storage.get),
+      );
+      if (!accessToken || !refreshToken || !user) return;
+      const session = { accessToken, refreshToken, user: JSON.parse(user) as AuthUser };
+      if (biometric) set({ biometric: true, locked: session });
+      else set(session);
     } catch {
-      set({ hydrated: true, accessToken: null, refreshToken: null, user: null });
-      return null;
+      await get().clearAuth();
     }
   },
 
-  setAuth: async (tokens: AuthTokensResponse) => {
+  unlock: () => {
+    const { locked } = get();
+    if (locked) set({ ...locked, locked: null });
+  },
+
+  setAuth: async (tokens) => {
     await Promise.all([
-      SecureStore.setItemAsync(ACCESS_KEY, tokens.accessToken),
-      SecureStore.setItemAsync(REFRESH_KEY, tokens.refreshToken),
-      SecureStore.setItemAsync(USER_KEY, JSON.stringify(tokens.user)),
+      storage.set(ACCESS, tokens.accessToken),
+      storage.set(REFRESH, tokens.refreshToken),
+      storage.set(USER, JSON.stringify(tokens.user)),
     ]);
-    set({
-      accessToken: tokens.accessToken,
-      refreshToken: tokens.refreshToken,
-      user: tokens.user,
-    });
+    set({ ...tokens, locked: null });
+  },
+
+  setBiometric: async (on) => {
+    if (on) await storage.set(BIOMETRIC, '1');
+    else await storage.remove(BIOMETRIC);
+    set({ biometric: on });
   },
 
   clearAuth: async () => {
-    await Promise.all([
-      SecureStore.deleteItemAsync(ACCESS_KEY),
-      SecureStore.deleteItemAsync(REFRESH_KEY),
-      SecureStore.deleteItemAsync(USER_KEY),
-    ]);
-    set({ accessToken: null, refreshToken: null, user: null });
+    set({ accessToken: null, refreshToken: null, user: null, locked: null, biometric: false });
+    await Promise.all([ACCESS, REFRESH, USER, BIOMETRIC].map(storage.remove)).catch(() => {});
   },
 }));

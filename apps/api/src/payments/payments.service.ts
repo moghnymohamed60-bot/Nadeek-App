@@ -237,7 +237,7 @@ export class PaymentsService {
       type: 'PAYMENT_RECEIVED',
       title: 'Payment received',
       body: `${fmtEgp(payment.amountEgp)} for ${notes[0].type === 'MEMBERSHIP_RENEWED' ? 'your membership renewal' : notes[0].title.toLowerCase().includes('trip') ? 'your trip' : 'your court booking'}`,
-      deepLink: '/(member)/payments',
+      deepLink: '/payments',
     });
     for (const { memberId, ...note } of notes) {
       await this.notifications.notifyMember(memberId ?? payment.memberId, { ...base, ...note });

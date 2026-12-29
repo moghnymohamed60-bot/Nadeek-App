@@ -1,109 +1,62 @@
-import React, { useEffect, useRef } from 'react';
-import { Animated, StyleSheet, View } from 'react-native';
-import { router } from 'expo-router';
-import { SportexLogo, colors } from '@sportex/ui';
-import { useAuthStore } from '../src/store/auth';
+import { Button, colors, SportexLogo, T, tr } from '@sportex/ui';
+import * as LocalAuthentication from 'expo-local-authentication';
+import { useFocusEffect } from 'expo-router';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Animated, Platform, View } from 'react-native';
+import { homePath, replace } from '@/lib/nav';
+import { useAuth } from '@/store/auth';
 
-export default function SplashRoute() {
-  const hydrate = useAuthStore((s) => s.hydrate);
-  const leftDiamond = useRef(new Animated.Value(-48)).current;
-  const rightDiamond = useRef(new Animated.Value(48)).current;
-  const revealOpacity = useRef(new Animated.Value(0)).current;
-  const burstScale = useRef(new Animated.Value(0.6)).current;
+let started = false;
+
+/** The splash plays once per start. Later visits only send the person to the right place. */
+export default function Splash() {
+  const { user, locked, hydrate, unlock, clearAuth } = useAuth();
+  const [ready, setReady] = useState(started);
+  const logo = useRef(new Animated.Value(started ? 1 : 0)).current;
+  const words = useRef(new Animated.Value(started ? 1 : 0)).current;
 
   useEffect(() => {
-    let cancelled = false;
-
+    if (started) return;
+    const native = Platform.OS !== 'web';
     Animated.sequence([
-      Animated.parallel([
-        Animated.timing(leftDiamond, {
-          toValue: 0,
-          duration: 380,
-          useNativeDriver: true,
-        }),
-        Animated.timing(rightDiamond, {
-          toValue: 0,
-          duration: 380,
-          useNativeDriver: true,
-        }),
-      ]),
-      Animated.parallel([
-        Animated.spring(burstScale, {
-          toValue: 1,
-          friction: 6,
-          useNativeDriver: true,
-        }),
-        Animated.timing(revealOpacity, {
-          toValue: 1,
-          duration: 360,
-          useNativeDriver: true,
-        }),
-      ]),
+      Animated.spring(logo, { toValue: 1, friction: 7, useNativeDriver: native }),
+      Animated.timing(words, { toValue: 1, duration: 300, useNativeDriver: native }),
     ]).start();
+    void Promise.all([hydrate(), new Promise((r) => setTimeout(r, 1300))]).then(() => {
+      started = true;
+      setReady(true);
+    });
+  }, [hydrate, logo, words]);
 
-    (async () => {
-      const [user] = await Promise.all([
-        hydrate(),
-        new Promise((r) => setTimeout(r, 950)),
-      ]);
-      if (cancelled) return;
-      if (!user) {
-        router.replace('/(auth)/login');
-      } else if (user.role === 'COACH') {
-        router.replace('/(coach)/home');
-      } else {
-        router.replace('/(member)/home');
-      }
-    })();
+  const ask = useCallback(async () => {
+    const result = await LocalAuthentication.authenticateAsync({ promptMessage: tr('Log in to Sportex') });
+    if (result.success) unlock();
+  }, [unlock]);
 
-    return () => {
-      cancelled = true;
-    };
-  }, [burstScale, hydrate, leftDiamond, revealOpacity, rightDiamond]);
+  useFocusEffect(
+    useCallback(() => {
+      if (!ready) return;
+      if (locked) void ask();
+      // The next screens are only registered after this render, so the move waits for it.
+      const move = locked ? undefined : setTimeout(() => replace(user ? homePath() : '/login'), 0);
+      return () => clearTimeout(move);
+    }, [ready, locked, user, ask]),
+  );
 
   return (
-    <View style={styles.container}>
-      <View style={styles.diamondsRow}>
-        <Animated.View
-          style={[
-            styles.diamond,
-            { backgroundColor: colors.blue, transform: [{ translateX: leftDiamond }, { rotate: '45deg' }] },
-          ]}
-        />
-        <Animated.View
-          style={[
-            styles.diamond,
-            { backgroundColor: colors.lime, transform: [{ translateX: rightDiamond }, { rotate: '45deg' }] },
-          ]}
-        />
-      </View>
-      <Animated.View
-        style={{
-          opacity: revealOpacity,
-          transform: [{ scale: burstScale }],
-          marginTop: 24,
-        }}
-      >
-        <SportexLogo variant="onDark" showTagline size="lg" />
+    <View style={{ flex: 1, backgroundColor: colors.navy, alignItems: 'center', justifyContent: 'center', padding: 30 }}>
+      <Animated.View style={{ opacity: logo, transform: [{ scale: logo.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }] }}>
+        <SportexLogo onDark width={290} />
       </Animated.View>
+      <Animated.View style={{ opacity: words, marginTop: 6 }}>
+        <T v="16S" c="onDarkMuted">{tr('Your club. One loop.')}</T>
+      </Animated.View>
+      {ready && locked ? (
+        <View style={{ position: 'absolute', bottom: 60, left: 30, right: 30, gap: 8 }}>
+          <Button label={tr('Unlock')} onPress={ask} />
+          <Button label={tr('Log in with your password')} kind="link" onPress={() => void clearAuth()} />
+        </View>
+      ) : null}
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.navy,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  diamondsRow: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  diamond: {
-    width: 18,
-    height: 18,
-    borderRadius: 4,
-  },
-});

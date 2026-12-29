@@ -22,6 +22,9 @@ export interface ApiClientConfig {
   onAuthFailure: () => Promise<void> | void;
 }
 
+/** A 401 from these means a wrong password, not an expired session. */
+const NO_REFRESH = ['/auth/login', '/auth/login/code', '/auth/refresh'];
+
 export function createApiClient(config: ApiClientConfig) {
   let refreshPromise: Promise<string | null> | null = null;
 
@@ -38,7 +41,8 @@ export function createApiClient(config: ApiClientConfig) {
           body: JSON.stringify({ refreshToken }),
         });
         if (!res.ok) {
-          await config.onAuthFailure();
+          // A busy or failing server is not a reason to log somebody out.
+          if (res.status === 401) await config.onAuthFailure();
           return null;
         }
         const data = (await res.json()) as AuthTokensResponse;
@@ -76,7 +80,7 @@ export function createApiClient(config: ApiClientConfig) {
       headers,
     });
 
-    if (res.status === 401 && !options.skipAuth && path !== '/auth/login') {
+    if (res.status === 401 && !options.skipAuth && !NO_REFRESH.includes(path)) {
       const newToken = await tryRefresh();
       if (newToken) {
         headers['Authorization'] = `Bearer ${newToken}`;
@@ -112,6 +116,11 @@ export function createApiClient(config: ApiClientConfig) {
         method: 'POST',
         body: body !== undefined ? JSON.stringify(body) : undefined,
         ...opts,
+      }),
+    put: <T>(path: string, body?: unknown) =>
+      request<T>(path, {
+        method: 'PUT',
+        body: body !== undefined ? JSON.stringify(body) : undefined,
       }),
     patch: <T>(path: string, body?: unknown) =>
       request<T>(path, {

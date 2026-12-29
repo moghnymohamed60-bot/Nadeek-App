@@ -16,6 +16,7 @@
     "postinstall": "pnpm --filter @sportex/shared build"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "prettier": "3.5.3",
     "typescript": "5.9.3"
   }

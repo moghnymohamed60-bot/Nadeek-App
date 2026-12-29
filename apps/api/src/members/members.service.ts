@@ -4,7 +4,7 @@ import { ClockService } from '../clock/clock.service';
 import { notFound } from '../common/errors';
 import { holdsOf, requireMember, trainingSubject } from '../common/members.access';
 import { PrismaService } from '../prisma/prisma.service';
-import { attendanceOf, averageRating, monthlyProgress, positionOf, sortTable, StatRow } from '../training/training.stats';
+import { attendanceOf, averageRating, monthlyProgress, positionOf, sortTable, StatRow, winPoints } from '../training/training.stats';
 
 const MATCH_MS = 90 * 60_000;
 
@@ -315,6 +315,7 @@ export class MembersService {
     return {
       hasLeague: true as const,
       myPlayerId: player.id,
+      pointsForWin: winPoints(player.team.sport.slug),
       ...(await this.leagueOf(user.clubId, player.teamId)),
     };
   }
