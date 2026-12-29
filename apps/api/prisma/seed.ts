@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import * as argon2 from 'argon2';
+import { hash } from '@node-rs/argon2';
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { PrismaClient } from '../generated/prisma/client';
 
@@ -15,7 +15,7 @@ async function main() {
     return;
   }
 
-  const passwordHash = await argon2.hash('Password123!');
+  const passwordHash = await hash('Password123!');
 
   // 1. Club
   const club = await prisma.club.create({
