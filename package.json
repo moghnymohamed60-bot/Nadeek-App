@@ -11,6 +11,8 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
+    "i18n": "node scripts/i18n.mjs",
+    "test:e2e": "playwright test",
     "db:generate": "pnpm --filter @sportex/api db:generate",
     "db:migrate": "pnpm --filter @sportex/api db:migrate",
     "db:seed": "pnpm --filter @sportex/api db:seed",

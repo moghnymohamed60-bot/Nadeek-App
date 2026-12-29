@@ -1,0 +1,18 @@
+# Workflow 7 on a phone: the coach reads the team and a player.
+appId: app.sportex.mobile
+---
+- runFlow:
+    file: login.yaml
+    env:
+      EMAIL: ahmed.samir@coach.gezira.club
+- tapOn:
+    id: tab-players
+- tapOn:
+    id: player-Haya Tanany
+- assertVisible: Haya Tanany
+- tapOn:
+    id: back
+- tapOn:
+    id: tab-results
+- assertVisible:
+    id: record-result

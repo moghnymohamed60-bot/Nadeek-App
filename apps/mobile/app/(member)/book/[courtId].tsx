@@ -66,7 +66,7 @@ export default function Times() {
                   const label = on ? tr('Selected') : s.booked ? tr('Booked') : tr('Available');
                   return (
                     <View key={s.hour} style={{ width: '33.33%', padding: 4 }}>
-                      <Tap onPress={() => (s.available && q.data ? setPicked(toggleHour(chosen, s.hour)) : undefined)} label={`${fmtHour(s.hour)}, ${label}`} accessibilityState={{ selected: on, disabled: !s.available }} testID={`slot-${s.hour}`}
+                      <Tap onPress={() => (s.available && q.data ? setPicked(toggleHour(chosen, s.hour)) : undefined)} label={`${fmtHour(s.hour)}, ${label}`} accessibilityState={{ selected: on, disabled: !s.available || !q.data }} testID={`slot-${s.hour}`}
                         style={{ minHeight: 76, borderRadius: 13, padding: 12, gap: 6, borderWidth: 1, borderColor: s.available ? colors.blue : colors.border, backgroundColor: on ? colors.blue : s.available ? colors.white : '#E4EAEE' }}>
                         <T v="14S" c={on ? 'white' : s.available ? 'navy' : 'steel'} numberOfLines={1}>{fmtHour(s.hour)}</T>
                         <T v="12S" c={on ? 'white' : s.available ? 'ink' : 'steel'} numberOfLines={1}>{label}</T>

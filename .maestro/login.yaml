@@ -1,0 +1,24 @@
+# Used by the other flows. Starts the app logged out and logs in as EMAIL.
+appId: app.sportex.mobile
+tags: [helper]
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible:
+      id: email
+    timeout: 30000
+- tapOn:
+    id: email
+- inputText: ${EMAIL}
+- tapOn:
+    id: password
+- inputText: Password123!
+- hideKeyboard
+- tapOn:
+    id: login-submit
+- extendedWaitUntil:
+    visible:
+      id: tab-home
+    timeout: 30000

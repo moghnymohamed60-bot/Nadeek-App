@@ -1,0 +1,41 @@
+# Workflow 2 on a phone: book the first free hour of tomorrow, pay the deposit, then cancel.
+appId: app.sportex.mobile
+---
+- runFlow:
+    file: login.yaml
+    env:
+      EMAIL: haya.tanany@gezira.club
+- tapOn:
+    id: quick-calendar
+- tapOn:
+    id: court-Padel Court 1
+- tapOn:
+    id: day-.*
+    index: 1
+- tapOn:
+    text: ".*Available.*"
+    index: 0
+- tapOn:
+    id: continue
+- tapOn:
+    id: pay-confirm
+- tapOn:
+    id: card-number
+- inputText: "4242424242424242"
+- tapOn:
+    id: card-expiry
+- inputText: "1230"
+- tapOn:
+    id: card-cvv
+- inputText: "123"
+- hideKeyboard
+- tapOn:
+    id: pay-now
+- assertVisible: Your court is booked
+- tapOn: Manage booking
+- assertVisible: Confirmed booking
+- tapOn:
+    id: cancel-booking
+- tapOn:
+    id: dialog-confirm
+- assertVisible: Booking cancelled

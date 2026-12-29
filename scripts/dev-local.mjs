@@ -1,4 +1,5 @@
 // Runs the API with a disposable, seeded MySQL. No Docker needed. Usage: pnpm dev:local
+// DEV_DATABASE_URL uses a MySQL that already runs instead, for example in CI.
 // Emails (and their codes) are printed here. Everything is gone when it stops.
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -6,7 +7,8 @@ import { startDevDb } from '../apps/api/scripts/dev-db.mjs';
 
 const cwd = fileURLToPath(new URL('../apps/api', import.meta.url));
 const port = process.env.API_PORT ?? '3001';
-const db = await startDevDb({ port: Number(process.env.DEV_DB_PORT ?? 3307) });
+const ready = process.env.DEV_DATABASE_URL;
+const db = ready ? { url: ready, stop: async () => {} } : await startDevDb({ port: Number(process.env.DEV_DB_PORT ?? 3307) });
 const env = {
   CONSOLE_PUBLIC_URL: 'http://localhost:3000',
   API_PUBLIC_URL: `http://localhost:${port}/api/v1`,

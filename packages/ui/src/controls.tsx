@@ -11,10 +11,15 @@ type Style = ViewStyle | (ViewStyle | false | undefined)[];
 
 /** A pressable area with the shared pressed look. */
 export function Tap({ style, label, ...rest }: Omit<PressableProps, 'style'> & { style?: Style; label?: string }) {
+  const state = rest.accessibilityState;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      // The browser version reads only these names. Phones read both.
+      aria-checked={state?.checked}
+      aria-selected={state?.selected}
+      aria-disabled={state?.disabled ?? undefined}
       {...rest}
       style={({ pressed }) => [style, pressed && { opacity: 0.7 }, rest.disabled && { opacity: 0.5 }]}
     />

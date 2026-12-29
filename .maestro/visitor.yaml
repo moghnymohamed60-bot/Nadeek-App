@@ -1,0 +1,17 @@
+# Workflow 4 on a phone: the invitation form refuses to send while it is empty.
+appId: app.sportex.mobile
+---
+- runFlow:
+    file: login.yaml
+    env:
+      EMAIL: haya.tanany@gezira.club
+- tapOn:
+    id: quick-visitor
+- tapOn:
+    id: new-invite
+- scrollUntilVisible:
+    element:
+      id: send-invite
+- tapOn:
+    id: send-invite
+- assertVisible: Fill in the visitor details to continue
