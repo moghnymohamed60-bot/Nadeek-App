@@ -3,7 +3,7 @@ import { colors } from '@sportex/ui';
 import { focusManager, QueryClientProvider } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { queryClient } from '@/lib/api';
@@ -16,7 +16,13 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 export default function RootLayout() {
   const [ready, fontError] = useFonts({ Cairo_400Regular, Cairo_500Medium, Cairo_600SemiBold, Cairo_700Bold });
   const user = useAuth((s) => s.user);
-  const show = ready || !!fontError;
+  const [restored, setRestored] = useState(false);
+  const show = (ready || !!fontError) && restored;
+
+  // The saved session comes first, so that a link opens its own screen and not the log in page.
+  useEffect(() => {
+    void useAuth.getState().hydrate().finally(() => setRestored(true));
+  }, []);
 
   useEffect(() => {
     if (show) SplashScreen.hideAsync().catch(() => {});

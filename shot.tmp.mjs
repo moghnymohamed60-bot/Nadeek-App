@@ -7,7 +7,7 @@ const p = await ctx.newPage(); const errs = [];
 p.on('console', (m) => m.type() === 'error' && errs.push(m.text().slice(0, 300))); p.on('pageerror', (e) => errs.push('PAGE ' + e.message.slice(0, 400)));
 await p.goto('http://localhost:3102/', { waitUntil: 'load', timeout: 90000 });
 const imgs = []; const snap = async () => imgs.push((await p.screenshot()).toString('base64'));
-if (email !== '-') { await p.getByTestId('email').fill(email, { timeout: 30000 }); await p.getByTestId('password').fill('Password123!'); await p.getByTestId('login-submit').click(); try { await p.getByTestId('tab-home').first().waitFor({ timeout: 60000 }); } catch (e) { console.log('LOGIN FAIL', p.url(), errs.join('\n')); await p.screenshot({ path: out }); await b.close(); process.exit(1); } await p.waitForTimeout(900); }
+if (email !== '-') { await p.getByTestId('email').fill(email, { timeout: 30000 }); await p.getByTestId('password').fill('Password123!'); await p.getByTestId('login-submit').click(); try { await p.getByTestId('tab-home').first().waitFor({ timeout: 15000 }); } catch (e) { console.log('LOGIN FAIL', p.url(), errs.join('\n')); await p.screenshot({ path: out }); await b.close(); process.exit(1); } await p.waitForTimeout(900); }
 for (const spec of paths) {
   const [raw, ...clicks] = spec.split('|'); const full = raw.endsWith('@full'); const path = raw.replace('@full', '');
   if (path) { await p.goto('http://localhost:3102' + path, { waitUntil: 'load' }); await p.waitForTimeout(2200); }

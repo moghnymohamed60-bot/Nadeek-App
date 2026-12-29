@@ -188,7 +188,8 @@ export class BookingsService {
       await tx.bookingSlotLock.deleteMany({ where: { bookingId: id } });
       return true;
     });
-    if (cancelled) {
+    // Leaving an unpaid checkout is not worth a message.
+    if (cancelled && booking.status === 'CONFIRMED') {
       await this.payments.refundPayment({
         clubId: user.clubId,
         referenceId: id,

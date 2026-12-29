@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "packageManager": "pnpm@12.31.0",
   "scripts": {
+    "dev:local": "node scripts/dev-local.mjs",
     "dev:api": "pnpm --filter @sportex/api dev",
     "dev:console": "pnpm --filter @sportex/console dev",
     "dev:mobile": "pnpm --filter @sportex/mobile start",

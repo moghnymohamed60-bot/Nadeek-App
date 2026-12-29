@@ -11,8 +11,8 @@ export function back() {
   else replace(homePath());
 }
 
-/** Leaves a finished flow: closes its screens and opens the next one. */
+/** Leaves a finished flow: closes its screens, so that back never returns into it, and opens the next one. */
 export function finish(href: string) {
   if (router.canDismiss()) router.dismissAll();
-  replace(href);
+  router.navigate(href as Href);
 }
