@@ -33,7 +33,7 @@ export default function LoginScreen() {
     control,
     handleSubmit,
     formState: { errors },
-  } = useForm<LoginInput>({
+  } = useForm({
     resolver: zodResolver(LoginSchema),
     defaultValues: { email: '', password: '', clubSlug: 'gezira' },
   });
