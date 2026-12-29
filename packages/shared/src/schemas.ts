@@ -74,6 +74,45 @@ export const ConfirmMockPaymentSchema = z.object({
 });
 export type ConfirmMockPaymentInput = z.infer<typeof ConfirmMockPaymentSchema>;
 
+export const CreateRegistrationSchema = z.object({
+  teamId: z.string().min(1),
+  memberId: z.string().min(1).optional(),
+  guardianConsent: z.boolean().default(true),
+});
+export type CreateRegistrationInput = z.infer<typeof CreateRegistrationSchema>;
+
+export const RenewMembershipSchema = z.object({
+  planId: z.string().min(1),
+});
+export type RenewMembershipInput = z.infer<typeof RenewMembershipSchema>;
+
+export const SwitchDocumentSchema = z.object({
+  type: z.enum([
+    'BIRTH_CERTIFICATE',
+    'BACHELORS_DEGREE',
+    'NATIONAL_ID_FRONT',
+    'NATIONAL_ID_BACK',
+    'PERSONAL_PHOTO',
+    'UTILITY_BILL',
+    'CRIMINAL_RECORD',
+    'MEDICAL_FITNESS',
+  ]),
+  fileKey: z.string().min(1),
+  mimeType: z.string().min(1),
+  sizeBytes: z.number().int().positive().max(10 * 1024 * 1024),
+});
+
+export const SwitchMembershipSchema = z.object({
+  documents: z.array(SwitchDocumentSchema).length(8, 'All 8 documents are required'),
+});
+export type SwitchMembershipInput = z.infer<typeof SwitchMembershipSchema>;
+
+export const AddFamilyMemberSchema = z.object({
+  memberId: z.string().min(1),
+  relation: z.enum(['SPOUSE', 'CHILD', 'PARENT', 'SIBLING']),
+});
+export type AddFamilyMemberInput = z.infer<typeof AddFamilyMemberSchema>;
+
 export interface AuthUser {
   id: string;
   clubId: string;
