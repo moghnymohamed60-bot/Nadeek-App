@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "Sportex",
+    "slug": "sportex",
+    "scheme": "sportex",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "app.sportex.mobile"
+    },
+    "android": {
+      "package": "app.sportex.mobile"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-secure-store"
+    ]
+  }
+}
