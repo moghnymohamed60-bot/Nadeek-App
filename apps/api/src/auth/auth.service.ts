@@ -2,16 +2,11 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { hash, verify } from '@node-rs/argon2';
-import { createHash, randomBytes, randomInt } from 'crypto';
 import {
-  AuthTokensResponse,
-  AuthUser,
-  ErrorCodes,
-  LoginInput,
-  SignupCompleteInput,
-  SignupConfirmOtpInput,
-  SignupVerifyInput,
+  ageOn, AuthTokensResponse, AuthUser, DEFAULT_PREFERENCES, ErrorCodes, LoginChallenge, LoginInput,
+  Preferences, SignupCompleteInput, SignupConfirmOtpInput, SignupVerifyInput, ymd, ymdOf,
 } from '@sportex/shared';
+import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'crypto';
 import { AppException } from '../common/exceptions/app.exception';
 import { EmailService } from '../email/email.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -19,9 +14,46 @@ import { PrismaService } from '../prisma/prisma.service';
 const MAX_LOGIN_ATTEMPTS = 5;
 const LOCK_MINUTES = 15;
 const REFRESH_DAYS = 30;
+const OTP_MINUTES = 10;
+const RESET_MINUTES = 30;
+const MAX_CODE_ATTEMPTS = 5;
 
-function sha256(value: string): string {
-  return createHash('sha256').update(value).digest('hex');
+const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
+const newCode = () => String(randomInt(100000, 1000000));
+const inMinutes = (minutes: number) => new Date(Date.now() + minutes * 60_000);
+
+const wrongLogin = () =>
+  new AppException(
+    ErrorCodes.AUTH_INVALID,
+    'Invalid email or password',
+    HttpStatus.UNAUTHORIZED,
+  );
+const wrongCode = (message = 'Invalid or expired verification code') =>
+  new AppException(ErrorCodes.OTP_INVALID, message, HttpStatus.BAD_REQUEST);
+const noRecord = () =>
+  new AppException(
+    ErrorCodes.MEMBERSHIP_NOT_FOUND,
+    'The member ID and email do not match a club record',
+    HttpStatus.NOT_FOUND,
+  );
+const emailTaken = () =>
+  new AppException(
+    ErrorCodes.EMAIL_TAKEN,
+    'This email is already registered',
+    HttpStatus.CONFLICT,
+  );
+const locked = () =>
+  new AppException(
+    ErrorCodes.AUTH_LOCKED,
+    `Too many failed attempts. Try again in ${LOCK_MINUTES} minutes.`,
+    HttpStatus.TOO_MANY_REQUESTS,
+  );
+
+interface SignupToken {
+  purpose: string;
+  clubId: string;
+  email: string;
+  membershipNo: string;
 }
 
 @Injectable()
@@ -33,115 +65,93 @@ export class AuthService {
     private readonly emailService: EmailService,
   ) {}
 
-  async login(input: LoginInput): Promise<AuthTokensResponse> {
-    const club = await this.prisma.club.findUnique({
-      where: { slug: input.clubSlug },
-    });
-    if (!club) {
-      throw new AppException(
-        ErrorCodes.AUTH_INVALID,
-        'Invalid email or password',
-        HttpStatus.UNAUTHORIZED,
-      );
-    }
-
-    const user = await this.prisma.user.findUnique({
-      where: {
-        clubId_email: { clubId: club.id, email: input.email.toLowerCase() },
-      },
-      include: { member: true, staff: true },
-    });
-
+  async login(input: LoginInput): Promise<AuthTokensResponse | LoginChallenge> {
+    const club = await this.prisma.club.findUnique({ where: { slug: input.clubSlug } });
+    const user = club
+      ? await this.prisma.user.findUnique({
+          where: { clubId_email: { clubId: club.id, email: input.email.toLowerCase() } },
+          include: { member: true, staff: true },
+        })
+      : null;
     if (!user || user.deletedAt || user.status === 'DELETED') {
-      throw new AppException(
-        ErrorCodes.AUTH_INVALID,
-        'Invalid email or password',
-        HttpStatus.UNAUTHORIZED,
-      );
+      // Spend the same time as for a real account, so the answer does not reveal who has one.
+      await hash(input.password);
+      throw wrongLogin();
     }
+    if (user.lockedUntil && user.lockedUntil > new Date()) throw locked();
 
-    if (user.lockedUntil && user.lockedUntil > new Date()) {
-      throw new AppException(
-        ErrorCodes.AUTH_LOCKED,
-        'Account temporarily locked due to too many failed attempts. Try again later.',
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
-    }
-
-    const valid = await verify(user.passwordHash, input.password);
-    if (!valid) {
-      const nextAttempts = user.failedLoginAttempts + 1;
-      const shouldLock = nextAttempts >= MAX_LOGIN_ATTEMPTS;
+    if (!(await verify(user.passwordHash, input.password))) {
+      const attempts = (user.lockedUntil ? 0 : user.failedLoginAttempts) + 1;
+      const shouldLock = attempts >= MAX_LOGIN_ATTEMPTS;
       await this.prisma.user.update({
         where: { id: user.id },
         data: {
-          failedLoginAttempts: nextAttempts,
-          lockedUntil: shouldLock
-            ? new Date(Date.now() + LOCK_MINUTES * 60_000)
-            : null,
+          failedLoginAttempts: attempts,
+          lockedUntil: shouldLock ? inMinutes(LOCK_MINUTES) : null,
         },
       });
-      throw new AppException(
-        shouldLock ? ErrorCodes.AUTH_LOCKED : ErrorCodes.AUTH_INVALID,
-        shouldLock
-          ? 'Account temporarily locked due to too many failed attempts.'
-          : 'Invalid email or password',
-        shouldLock ? HttpStatus.TOO_MANY_REQUESTS : HttpStatus.UNAUTHORIZED,
-      );
+      throw shouldLock ? locked() : wrongLogin();
     }
-
     if (user.failedLoginAttempts > 0 || user.lockedUntil) {
       await this.prisma.user.update({
         where: { id: user.id },
         data: { failedLoginAttempts: 0, lockedUntil: null },
       });
     }
+    const prefs = { ...DEFAULT_PREFERENCES, ...(user.preferences as Preferences | null) };
+    if (prefs.twoStep) {
+      const otpId = await this.sendOtp({ clubId: user.clubId, email: user.email, purpose: 'LOGIN' });
+      const challengeToken = await this.sign(
+        { purpose: 'LOGIN', userId: user.id, otpId },
+        `${OTP_MINUTES}m`,
+      );
+      return { otpRequired: true, challengeToken };
+    }
+    return this.issueTokens(this.toAuthUser(user));
+  }
 
-    const authUser = this.toAuthUser(user);
-    return this.issueTokens(authUser);
+  async loginWithCode(challengeToken: string, code: string): Promise<AuthTokensResponse> {
+    const challenge = await this.readToken<{ purpose: string; userId: string; otpId: string }>(
+      challengeToken,
+      'LOGIN',
+    );
+    await this.useOtp(
+      await this.prisma.otpCode.findFirst({
+        where: { id: challenge.otpId, purpose: 'LOGIN', usedAt: null },
+      }),
+      code,
+    );
+    const user = await this.prisma.user.findUnique({
+      where: { id: challenge.userId },
+      include: { member: true, staff: true },
+    });
+    if (!user || user.deletedAt) throw wrongLogin();
+    return this.issueTokens(this.toAuthUser(user));
   }
 
   async refresh(refreshToken: string): Promise<AuthTokensResponse> {
-    const tokenHash = sha256(refreshToken);
     const existing = await this.prisma.refreshToken.findUnique({
-      where: { tokenHash },
-      include: {
-        user: { include: { member: true, staff: true } },
-      },
+      where: { tokenHash: sha256(refreshToken) },
+      include: { user: { include: { member: true, staff: true } } },
     });
+    const refuse = (message: string) =>
+      new AppException(ErrorCodes.AUTH_INVALID, message, HttpStatus.UNAUTHORIZED);
+    if (!existing) throw refuse('Invalid refresh token');
 
-    if (!existing) {
-      throw new AppException(
-        ErrorCodes.AUTH_INVALID,
-        'Invalid refresh token',
-        HttpStatus.UNAUTHORIZED,
-      );
-    }
-
-    // Reuse detection: revoke all tokens for this user if a revoked token is replayed
+    // A token that was already swapped is being replayed: close every session of the account.
     if (existing.revokedAt) {
-      await this.prisma.refreshToken.updateMany({
-        where: { userId: existing.userId, revokedAt: null },
-        data: { revokedAt: new Date() },
-      });
-      throw new AppException(
-        ErrorCodes.AUTH_INVALID,
-        'Refresh token has been revoked',
-        HttpStatus.UNAUTHORIZED,
-      );
+      await this.revokeAll(existing.userId);
+      throw refuse('Refresh token has been revoked');
     }
-
     if (existing.expiresAt < new Date() || existing.user.deletedAt) {
-      throw new AppException(
-        ErrorCodes.AUTH_INVALID,
-        'Refresh token expired',
-        HttpStatus.UNAUTHORIZED,
-      );
+      throw refuse('Refresh token expired');
     }
-
-    const authUser = this.toAuthUser(existing.user);
-    const tokens = await this.issueTokens(authUser, existing.id);
-    return tokens;
+    const claimed = await this.prisma.refreshToken.updateMany({
+      where: { id: existing.id, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    if (claimed.count === 0) throw refuse('Refresh token has been revoked');
+    return this.issueTokens(this.toAuthUser(existing.user), existing.id);
   }
 
   async logout(refreshToken?: string): Promise<{ ok: true }> {
@@ -155,246 +165,121 @@ export class AuthService {
   }
 
   async signupVerify(input: SignupVerifyInput): Promise<{ sent: true }> {
-    const club = await this.prisma.club.findUnique({
-      where: { slug: input.clubSlug },
-    });
-    if (!club) {
-      throw new AppException(
-        ErrorCodes.MEMBERSHIP_NOT_FOUND,
-        'Membership number not found',
-        HttpStatus.NOT_FOUND,
-      );
-    }
-
+    const club = await this.prisma.club.findUnique({ where: { slug: input.clubSlug } });
+    if (!club) throw noRecord();
     const email = input.email.toLowerCase();
-    const existingUser = await this.prisma.user.findUnique({
+    const existing = await this.prisma.user.findUnique({
       where: { clubId_email: { clubId: club.id, email } },
     });
-    if (existingUser && !existingUser.deletedAt) {
-      throw new AppException(
-        ErrorCodes.EMAIL_TAKEN,
-        'This email is already registered',
-        HttpStatus.CONFLICT,
-      );
-    }
-
+    if (existing) throw emailTaken();
     const member = await this.prisma.member.findUnique({
-      where: {
-        clubId_membershipNo: {
-          clubId: club.id,
-          membershipNo: input.membershipNo.trim(),
-        },
-      },
+      where: { clubId_membershipNo: { clubId: club.id, membershipNo: input.membershipNo.trim() } },
     });
-    if (!member || member.userId) {
-      throw new AppException(
-        ErrorCodes.MEMBERSHIP_NOT_FOUND,
-        'Membership number and email do not match a club record',
-        HttpStatus.NOT_FOUND,
-      );
+    if (!member || member.userId || member.deletedAt || member.email?.toLowerCase() !== email) {
+      throw noRecord();
     }
-
-    const otp = String(randomInt(100000, 1000000));
-    await this.prisma.otpCode.create({
-      data: {
-        clubId: club.id,
-        email,
-        membershipNo: member.membershipNo,
-        codeHash: sha256(otp),
-        purpose: 'SIGNUP',
-        expiresAt: new Date(Date.now() + 10 * 60_000),
-      },
+    await this.sendOtp({
+      clubId: club.id,
+      email,
+      purpose: 'SIGNUP',
+      membershipNo: member.membershipNo,
     });
-
-    await this.emailService.send({
-      to: email,
-      subject: 'Your Sportex verification code',
-      text: `Your Sportex 6-digit verification code is: ${otp}. It expires in 10 minutes.`,
-    });
-
     return { sent: true };
   }
 
-  async signupConfirmOtp(
-    input: SignupConfirmOtpInput,
-  ): Promise<{ verificationToken: string }> {
-    const club = await this.prisma.club.findUnique({
-      where: { slug: input.clubSlug },
-    });
-    if (!club) {
-      throw new AppException(
-        ErrorCodes.OTP_INVALID,
-        'Invalid or expired verification code',
-        HttpStatus.BAD_REQUEST,
-      );
-    }
-
+  /** Checks the code and returns the club record, which the next step shows read-only. */
+  async signupConfirmOtp(input: SignupConfirmOtpInput) {
+    const club = await this.prisma.club.findUnique({ where: { slug: input.clubSlug } });
+    if (!club) throw wrongCode();
     const email = input.email.toLowerCase();
-    const record = await this.prisma.otpCode.findFirst({
-      where: {
-        clubId: club.id,
-        email,
-        membershipNo: input.membershipNo.trim(),
-        purpose: 'SIGNUP',
-        usedAt: null,
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    if (
-      !record ||
-      record.expiresAt < new Date() ||
-      record.attempts >= 5 ||
-      record.codeHash !== sha256(input.otp)
-    ) {
-      if (record) {
-        await this.prisma.otpCode.update({
-          where: { id: record.id },
-          data: { attempts: { increment: 1 } },
-        });
-      }
-      throw new AppException(
-        ErrorCodes.OTP_INVALID,
-        'Invalid or expired verification code',
-        HttpStatus.BAD_REQUEST,
-      );
-    }
-
-    await this.prisma.otpCode.update({
-      where: { id: record.id },
-      data: { usedAt: new Date() },
-    });
-
-    const verificationToken = await this.jwtService.signAsync(
-      {
-        purpose: 'SIGNUP',
-        clubId: club.id,
-        email,
-        membershipNo: input.membershipNo.trim(),
-      },
-      {
-        secret: this.configService.getOrThrow<string>('JWT_ACCESS_SECRET'),
-        expiresIn: '15m',
-      },
+    const membershipNo = input.membershipNo.trim();
+    await this.useOtp(
+      await this.prisma.otpCode.findFirst({
+        where: { clubId: club.id, email, membershipNo, purpose: 'SIGNUP', usedAt: null },
+        orderBy: { createdAt: 'desc' },
+      }),
+      input.otp,
     );
-
-    return { verificationToken };
+    const member = await this.prisma.member.findUniqueOrThrow({
+      where: { clubId_membershipNo: { clubId: club.id, membershipNo } },
+    });
+    const verificationToken = await this.sign(
+      { purpose: 'SIGNUP', clubId: club.id, email, membershipNo } satisfies SignupToken,
+      '30m',
+    );
+    return {
+      verificationToken,
+      record: {
+        fullName: member.fullName,
+        membershipNo: member.membershipNo,
+        email,
+        type: member.type,
+        phone: member.phone,
+        birthDate: ymd(member.birthDate),
+        needsGuardian: ageOn(member.birthDate, ymdOf(new Date(), club.timezone)) < 18,
+      },
+    };
   }
 
   async signupComplete(input: SignupCompleteInput): Promise<AuthTokensResponse> {
-    let payload: {
-      purpose: string;
-      clubId: string;
-      email: string;
-      membershipNo: string;
-    };
-    try {
-      payload = await this.jwtService.verifyAsync(input.verificationToken, {
-        secret: this.configService.getOrThrow<string>('JWT_ACCESS_SECRET'),
-      });
-    } catch {
-      throw new AppException(
-        ErrorCodes.OTP_INVALID,
-        'Verification session expired. Please verify again.',
-        HttpStatus.UNAUTHORIZED,
-      );
-    }
-
-    if (payload.purpose !== 'SIGNUP') {
-      throw new AppException(
-        ErrorCodes.OTP_INVALID,
-        'Invalid verification token',
-        HttpStatus.BAD_REQUEST,
-      );
-    }
-
+    const token = await this.readToken<SignupToken>(input.verificationToken, 'SIGNUP');
     const passwordHash = await hash(input.password);
-
-    const createdUser = await this.prisma.$transaction(async (tx) => {
-      const existing = await tx.user.findUnique({
-        where: {
-          clubId_email: { clubId: payload.clubId, email: payload.email },
-        },
+    const created = await this.prisma.$transaction(async (tx) => {
+      const taken = await tx.user.findUnique({
+        where: { clubId_email: { clubId: token.clubId, email: token.email } },
       });
-      if (existing) {
-        throw new AppException(
-          ErrorCodes.EMAIL_TAKEN,
-          'This email is already registered',
-          HttpStatus.CONFLICT,
-        );
-      }
-
+      if (taken) throw emailTaken();
       const member = await tx.member.findUnique({
         where: {
-          clubId_membershipNo: {
-            clubId: payload.clubId,
-            membershipNo: payload.membershipNo,
-          },
+          clubId_membershipNo: { clubId: token.clubId, membershipNo: token.membershipNo },
         },
+        include: { club: true },
       });
-      if (!member || member.userId) {
+      if (!member || member.userId || member.deletedAt) throw noRecord();
+
+      const isMinor = ageOn(member.birthDate, ymdOf(new Date(), member.club.timezone)) < 18;
+      if (isMinor && !input.guardianConsent) {
         throw new AppException(
-          ErrorCodes.MEMBERSHIP_NOT_FOUND,
-          'Membership record is no longer available',
-          HttpStatus.NOT_FOUND,
+          ErrorCodes.VALIDATION_ERROR,
+          'A parent or guardian must agree before a member under 18 can join',
+          HttpStatus.BAD_REQUEST,
+          { guardianConsent: ['A parent or guardian must agree'] },
         );
       }
-
       const user = await tx.user.create({
-        data: {
-          clubId: payload.clubId,
-          email: payload.email,
-          passwordHash,
-          role: 'MEMBER',
-          status: 'ACTIVE',
-        },
+        data: { clubId: token.clubId, email: token.email, passwordHash, role: 'MEMBER' },
       });
-
-      const updatedMember = await tx.member.update({
+      const updated = await tx.member.update({
         where: { id: member.id },
         data: {
           userId: user.id,
-          fullName: input.fullName,
-          phone: input.phone,
+          ...(input.phone ? { phone: input.phone } : {}),
+          ...(isMinor ? { guardianConsentAt: new Date() } : {}),
         },
       });
-
-      return { ...user, member: updatedMember, staff: null };
+      return { ...user, member: updated, staff: null };
     });
-
-    return this.issueTokens(this.toAuthUser(createdUser));
+    return this.issueTokens(this.toAuthUser(created));
   }
 
-  async requestPasswordReset(
-    emailRaw: string,
-    clubSlug: string,
-  ): Promise<{ sent: true }> {
-    const club = await this.prisma.club.findUnique({
-      where: { slug: clubSlug },
-    });
-    if (!club) return { sent: true };
-
-    const email = emailRaw.toLowerCase();
-    const user = await this.prisma.user.findUnique({
-      where: { clubId_email: { clubId: club.id, email } },
-    });
-    if (!user || user.deletedAt) return { sent: true };
-
-    const code = String(randomInt(100000, 1000000));
+  async requestPasswordReset(emailRaw: string, clubSlug: string): Promise<{ sent: true }> {
+    const user = await this.findAccount(emailRaw, clubSlug);
+    if (!user) return { sent: true };
+    const id = randomUUID();
+    const code = newCode();
     await this.prisma.passwordReset.create({
       data: {
+        id,
         userId: user.id,
-        tokenHash: sha256(code),
-        expiresAt: new Date(Date.now() + 15 * 60_000),
+        tokenHash: this.hashCode(id, code),
+        expiresAt: inMinutes(RESET_MINUTES),
       },
     });
-
     await this.emailService.send({
-      to: email,
+      to: user.email,
       subject: 'Reset your Sportex password',
-      text: `Your password reset code is: ${code}. It expires in 15 minutes.`,
+      text: `Your password reset code is: ${code}. It expires in ${RESET_MINUTES} minutes. If you did not ask for this, ignore this email.`,
     });
-
     return { sent: true };
   }
 
@@ -404,54 +289,29 @@ export class AuthService {
     newPassword: string,
     clubSlug: string,
   ): Promise<{ ok: true }> {
-    const club = await this.prisma.club.findUnique({
-      where: { slug: clubSlug },
-    });
-    if (!club) {
-      throw new AppException(
-        ErrorCodes.OTP_INVALID,
-        'Invalid or expired reset code',
-        HttpStatus.BAD_REQUEST,
-      );
-    }
-
-    const user = await this.prisma.user.findUnique({
-      where: {
-        clubId_email: { clubId: club.id, email: emailRaw.toLowerCase() },
-      },
-    });
-    if (!user) {
-      throw new AppException(
-        ErrorCodes.OTP_INVALID,
-        'Invalid or expired reset code',
-        HttpStatus.BAD_REQUEST,
-      );
-    }
-
+    const wrong = () => wrongCode('Invalid or expired reset code');
+    const user = await this.findAccount(emailRaw, clubSlug);
+    if (!user) throw wrong();
+    // Only the newest code counts, and it stops working after five wrong tries.
     const reset = await this.prisma.passwordReset.findFirst({
-      where: {
-        userId: user.id,
-        tokenHash: sha256(code),
-        usedAt: null,
-        expiresAt: { gt: new Date() },
-      },
+      where: { userId: user.id },
       orderBy: { createdAt: 'desc' },
     });
-
-    if (!reset) {
-      throw new AppException(
-        ErrorCodes.OTP_INVALID,
-        'Invalid or expired reset code',
-        HttpStatus.BAD_REQUEST,
-      );
+    if (
+      !reset || reset.usedAt || reset.expiresAt < new Date() || reset.attempts >= MAX_CODE_ATTEMPTS
+    ) {
+      throw wrong();
     }
-
+    if (!this.sameCode(reset.tokenHash, reset.id, code)) {
+      await this.prisma.passwordReset.update({
+        where: { id: reset.id },
+        data: { attempts: { increment: 1 } },
+      });
+      throw wrong();
+    }
     const passwordHash = await hash(newPassword);
     await this.prisma.$transaction([
-      this.prisma.passwordReset.update({
-        where: { id: reset.id },
-        data: { usedAt: new Date() },
-      }),
+      this.prisma.passwordReset.update({ where: { id: reset.id }, data: { usedAt: new Date() } }),
       this.prisma.user.update({
         where: { id: user.id },
         data: { passwordHash, failedLoginAttempts: 0, lockedUntil: null },
@@ -461,45 +321,35 @@ export class AuthService {
         data: { revokedAt: new Date() },
       }),
     ]);
-
     return { ok: true };
   }
 
-  async deleteAccount(user: AuthUser, password: string): Promise<{ ok: true }> {
-    const dbUser = await this.prisma.user.findUnique({
+  /** Changes the password, closes the other sessions and keeps this one signed in. */
+  async changePassword(user: AuthUser, current: string, next: string) {
+    await this.checkPassword(user, current);
+    await this.prisma.user.update({
       where: { id: user.id },
+      data: { passwordHash: await hash(next) },
     });
-    if (!dbUser) {
-      throw new AppException(
-        ErrorCodes.NOT_FOUND,
-        'User not found',
-        HttpStatus.NOT_FOUND,
-      );
-    }
+    await this.revokeAll(user.id);
+    return this.issueTokens(user);
+  }
 
-    const valid = await verify(dbUser.passwordHash, password);
-    if (!valid) {
-      throw new AppException(
-        ErrorCodes.AUTH_INVALID,
-        'Incorrect password',
-        HttpStatus.UNAUTHORIZED,
-      );
-    }
-
+  /** Closes the account now. A nightly job removes the personal data after the grace period. */
+  async deleteAccount(user: AuthUser, password: string): Promise<{ ok: true }> {
+    await this.checkPassword(user, password);
     const now = new Date();
     await this.prisma.$transaction([
       this.prisma.user.update({
         where: { id: user.id },
         data: { deletedAt: now, status: 'DELETED' },
       }),
-      this.prisma.member.updateMany({
-        where: { userId: user.id },
-        data: { deletedAt: now },
-      }),
+      this.prisma.member.updateMany({ where: { userId: user.id }, data: { deletedAt: now } }),
       this.prisma.refreshToken.updateMany({
         where: { userId: user.id, revokedAt: null },
         data: { revokedAt: now },
       }),
+      this.prisma.pushToken.deleteMany({ where: { userId: user.id } }),
       this.prisma.auditLog.create({
         data: {
           clubId: user.clubId,
@@ -510,8 +360,107 @@ export class AuthService {
         },
       }),
     ]);
-
     return { ok: true };
+  }
+
+  // Helpers
+
+  private async findAccount(emailRaw: string, clubSlug: string) {
+    const club = await this.prisma.club.findUnique({ where: { slug: clubSlug } });
+    if (!club) return null;
+    const user = await this.prisma.user.findUnique({
+      where: { clubId_email: { clubId: club.id, email: emailRaw.toLowerCase() } },
+    });
+    return user && !user.deletedAt ? user : null;
+  }
+
+  private async checkPassword(user: AuthUser, password: string) {
+    const row = await this.prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+    if (!(await verify(row.passwordHash, password))) {
+      // Not a 401: the session itself is fine, only the typed password is wrong.
+      throw new AppException(
+        ErrorCodes.VALIDATION_ERROR,
+        'The password is not correct',
+        HttpStatus.BAD_REQUEST,
+        { password: ['The password is not correct'], currentPassword: ['The password is not correct'] },
+      );
+    }
+  }
+
+  private revokeAll(userId: string) {
+    return this.prisma.refreshToken.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+  }
+
+  private get secret() {
+    return this.configService.getOrThrow<string>('JWT_ACCESS_SECRET');
+  }
+
+  private hashCode(id: string, code: string) {
+    return createHmac('sha256', this.secret).update(`${id}:${code}`).digest('hex');
+  }
+
+  private sameCode(stored: string, id: string, code: string) {
+    const a = Buffer.from(stored);
+    const b = Buffer.from(this.hashCode(id, code));
+    return a.length === b.length && timingSafeEqual(a, b);
+  }
+
+  private async sendOtp(params: {
+    clubId: string;
+    email: string;
+    purpose: 'SIGNUP' | 'LOGIN';
+    membershipNo?: string;
+  }) {
+    const id = randomUUID();
+    const code = newCode();
+    await this.prisma.otpCode.create({
+      data: { id, ...params, codeHash: this.hashCode(id, code), expiresAt: inMinutes(OTP_MINUTES) },
+    });
+    await this.emailService.send({
+      to: params.email,
+      subject: 'Your Sportex verification code',
+      text: `Your Sportex 6-digit verification code is: ${code}. It expires in ${OTP_MINUTES} minutes.`,
+    });
+    return id;
+  }
+
+  private async useOtp(
+    record: { id: string; codeHash: string; expiresAt: Date; attempts: number } | null,
+    code: string,
+  ) {
+    if (!record || record.expiresAt < new Date() || record.attempts >= MAX_CODE_ATTEMPTS) {
+      throw wrongCode();
+    }
+    if (!this.sameCode(record.codeHash, record.id, code)) {
+      await this.prisma.otpCode.update({
+        where: { id: record.id },
+        data: { attempts: { increment: 1 } },
+      });
+      throw wrongCode();
+    }
+    const claimed = await this.prisma.otpCode.updateMany({
+      where: { id: record.id, usedAt: null },
+      data: { usedAt: new Date() },
+    });
+    if (claimed.count === 0) throw wrongCode();
+  }
+
+  private sign(payload: object, expiresIn: '15m' | '30m' | `${number}m`) {
+    return this.jwtService.signAsync(payload, { secret: this.secret, expiresIn });
+  }
+
+  private async readToken<T extends { purpose: string }>(token: string, purpose: string) {
+    let payload: T;
+    try {
+      payload = await this.jwtService.verifyAsync<T>(token, { secret: this.secret });
+    } catch {
+      throw wrongCode('Your verification has expired. Please start again.');
+    }
+    if (payload.purpose !== purpose) throw wrongCode();
+    return payload;
   }
 
   private toAuthUser(user: {
@@ -519,13 +468,8 @@ export class AuthService {
     clubId: string;
     email: string;
     role: AuthUser['role'];
-    member?: {
-      id: string;
-      fullName: string;
-      membershipNo: string;
-      type: 'MAIN' | 'AFFILIATE';
-    } | null;
-    staff?: { id: string; fullName: string; staffId: string } | null;
+    member?: { id: string; fullName: string; membershipNo: string; type: 'MAIN' | 'AFFILIATE' } | null;
+    staff?: { id: string; fullName: string } | null;
   }): AuthUser {
     return {
       id: user.id,
@@ -540,44 +484,23 @@ export class AuthService {
     };
   }
 
-  private async issueTokens(
-    authUser: AuthUser,
-    replacingTokenId?: string,
-  ): Promise<AuthTokensResponse> {
-    const accessToken = await this.jwtService.signAsync(
-      {
-        sub: authUser.id,
-        clubId: authUser.clubId,
-        email: authUser.email,
-        role: authUser.role,
-        fullName: authUser.fullName,
-        memberId: authUser.memberId,
-        membershipNo: authUser.membershipNo,
-        memberType: authUser.memberType,
-        staffId: authUser.staffId,
-      },
-      {
-        secret: this.configService.getOrThrow<string>('JWT_ACCESS_SECRET'),
-        expiresIn: '15m',
-      },
-    );
-
-    const rawRefresh = randomBytes(48).toString('hex');
-    const createdRefresh = await this.prisma.refreshToken.create({
+  private async issueTokens(authUser: AuthUser, replaces?: string): Promise<AuthTokensResponse> {
+    const { id, ...claims } = authUser;
+    const accessToken = await this.sign({ sub: id, ...claims }, '15m');
+    const refreshToken = randomBytes(48).toString('hex');
+    const created = await this.prisma.refreshToken.create({
       data: {
-        userId: authUser.id,
-        tokenHash: sha256(rawRefresh),
+        userId: id,
+        tokenHash: sha256(refreshToken),
         expiresAt: new Date(Date.now() + REFRESH_DAYS * 86_400_000),
       },
     });
-
-    if (replacingTokenId) {
+    if (replaces) {
       await this.prisma.refreshToken.update({
-        where: { id: replacingTokenId },
-        data: { revokedAt: new Date(), replacedById: createdRefresh.id },
+        where: { id: replaces },
+        data: { replacedById: created.id },
       });
     }
-
-    return { accessToken, refreshToken: rawRefresh, user: authUser };
+    return { accessToken, refreshToken, user: authUser };
   }
 }

@@ -111,7 +111,7 @@ export class BookingsService {
       amountEgp: depositEgp,
       method: input.method ?? 'CARD',
       idempotencyKey: idempotencyKey ? `pay_${idempotencyKey}` : undefined,
-      metadata: { title: court.name, category: 'Courts' },
+      metadata: { title: court.name, category: 'Court bookings' },
     });
     return { booking, payment };
   }

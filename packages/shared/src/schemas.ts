@@ -301,6 +301,7 @@ export const AnnouncementSchema = z.object({
   category: z.string().trim().min(2).max(60),
   eventDate: DaySchema.optional(),
   eventPlace: z.string().trim().max(160).optional(),
+  eventTime: z.string().trim().max(20).optional(),
 });
 export const CourtSchema = z
   .object({

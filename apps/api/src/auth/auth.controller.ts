@@ -3,7 +3,9 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import {
   AuthUser,
+  ChangePasswordSchema,
   DeleteAccountSchema,
+  LoginCodeSchema,
   LoginInput,
   LoginSchema,
   PasswordResetConfirmSchema,
@@ -30,6 +32,12 @@ export class AuthController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   login(@ZBody(LoginSchema) body: LoginInput) {
     return this.authService.login(body);
+  }
+
+  @Post('login/code')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  loginWithCode(@ZBody(LoginCodeSchema) body: { challengeToken: string; code: string }) {
+    return this.authService.loginWithCode(body.challengeToken, body.code);
   }
 
   @Post('refresh')
@@ -80,6 +88,7 @@ export class AuthController {
   }
 
   @Post('password-reset/confirm')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   confirmReset(
     @ZBody(PasswordResetConfirmSchema)
     body: { email: string; code: string; newPassword: string; clubSlug: string },
@@ -99,7 +108,19 @@ export class AuthController {
     return user;
   }
 
+  @Post('change-password')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  changePassword(
+    @CurrentUser() user: AuthUser,
+    @ZBody(ChangePasswordSchema) body: { currentPassword: string; newPassword: string },
+  ) {
+    return this.authService.changePassword(user, body.currentPassword, body.newPassword);
+  }
+
   @Post('delete-account')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
   deleteAccount(

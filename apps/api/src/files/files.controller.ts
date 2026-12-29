@@ -1,58 +1,73 @@
-import { Body, Controller, HttpStatus, Post, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { ConfigService } from '@nestjs/config';
-import { randomUUID } from 'crypto';
-import { AuthUser, ErrorCodes } from '@sportex/shared';
+import {
+  Body, Controller, Get, Header, HttpCode, Param, Post, StreamableFile, UploadedFile, UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
+import { AuthUser, AvatarSchema, MAX_DOCUMENT_BYTES, PresignInput, PresignSchema } from '@sportex/shared';
 import { CurrentUser } from '../common/decorators/auth.decorators';
-import { AppException } from '../common/exceptions/app.exception';
+import { ZBody } from '../common/decorators/zbody.decorator';
+import { invalid, notFound } from '../common/errors';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-
-const ALLOWED_MIME = new Set([
-  'image/jpeg',
-  'image/png',
-  'application/pdf',
-]);
-const MAX_SIZE_BYTES = 10 * 1024 * 1024;
+import { assertCanActFor, requireMember } from '../common/members.access';
+import { PrismaService } from '../prisma/prisma.service';
+import { StorageService } from './storage.service';
 
 @ApiTags('files')
-@ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
 @Controller('files')
 export class FilesController {
-  constructor(private readonly configService: ConfigService) {}
+  constructor(
+    private readonly storage: StorageService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   @Post('presign')
-  presign(
-    @CurrentUser() user: AuthUser,
-    @Body()
-    body: { fileName: string; mimeType: string; sizeBytes: number },
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  presign(@CurrentUser() user: AuthUser, @ZBody(PresignSchema) body: PresignInput) {
+    return this.storage.createUpload(user, body);
+  }
+
+  /** Stands in for S3 when STORAGE_DRIVER=local. The signature in the form is the permission. */
+  @Post('local')
+  @HttpCode(204)
+  @ApiExcludeEndpoint()
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_DOCUMENT_BYTES, files: 1 } }))
+  async uploadLocal(
+    @Body() fields: Record<string, string>,
+    @UploadedFile() file?: { buffer: Buffer },
   ) {
-    if (!ALLOWED_MIME.has(body.mimeType)) {
-      throw new AppException(
-        ErrorCodes.VALIDATION_ERROR,
-        'Only JPEG, PNG, and PDF files are allowed',
-        HttpStatus.BAD_REQUEST,
-      );
-    }
-    if (!body.sizeBytes || body.sizeBytes > MAX_SIZE_BYTES) {
-      throw new AppException(
-        ErrorCodes.VALIDATION_ERROR,
-        'File size must be under 10 MB',
-        HttpStatus.BAD_REQUEST,
-      );
-    }
+    if (!file) throw invalid('No file was sent', 'file');
+    await this.storage.saveLocal(fields, file.buffer);
+  }
 
-    const endpoint = this.configService.get<string>(
-      'S3_ENDPOINT',
-      'http://localhost:9000',
-    );
-    const bucket = this.configService.get<string>('S3_BUCKET', 'sportex-files');
-    const safeName = body.fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
-    const fileKey = `${user.clubId}/${user.id}/${randomUUID()}-${safeName}`;
+  @Post('avatar')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  async setAvatar(@CurrentUser() user: AuthUser, @ZBody(AvatarSchema) body: { fileKey: string }) {
+    const memberId = requireMember(user);
+    await this.storage.assertUploaded(user, body.fileKey);
+    const mime = /\.png$/i.test(body.fileKey) ? 'image/png' : 'image/jpeg';
+    if ((await this.storage.scan(body.fileKey, mime)) !== 'CLEAN') {
+      throw invalid('Use a JPEG or PNG photo', 'fileKey');
+    }
+    await this.prisma.member.update({ where: { id: memberId }, data: { avatarUrl: body.fileKey } });
+    return { ok: true };
+  }
 
-    return {
-      fileKey,
-      uploadUrl: `${endpoint}/${bucket}/${fileKey}`,
-    };
+  /** Visible to the member, the family and club staff. */
+  @Get('avatar/:memberId')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Header('Cache-Control', 'private, max-age=300')
+  async avatar(@CurrentUser() user: AuthUser, @Param('memberId') memberId: string) {
+    if (user.role === 'MEMBER') await assertCanActFor(this.prisma, user, [memberId]);
+    const member = await this.prisma.member.findFirst({
+      where: { id: memberId, clubId: user.clubId },
+      select: { avatarUrl: true },
+    });
+    if (!member?.avatarUrl) throw notFound('Photo');
+    const type = /\.png$/i.test(member.avatarUrl) ? 'image/png' : 'image/jpeg';
+    return new StreamableFile(await this.storage.read(member.avatarUrl), { type });
   }
 }

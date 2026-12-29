@@ -25,3 +25,26 @@ export async function assertCanActFor(prisma: PrismaService, user: AuthUser, mem
     throw forbidden('You can only do this for yourself or your family members');
   }
 }
+
+/** Whose training a member may look at: their own, or a child's. */
+export async function trainingSubject(prisma: PrismaService, user: AuthUser, memberId?: string) {
+  const own = requireMember(user);
+  if (!memberId || memberId === own) return own;
+  const link = await prisma.familyLink.findFirst({
+    where: { clubId: user.clubId, ownerMemberId: own, memberId, relation: 'CHILD' },
+  });
+  if (!link) throw forbidden('You can only see your own training or your child’s');
+  return memberId;
+}
+
+/** Players without a clearance on file are cleared. The newest entry decides. */
+export async function holdsOf(prisma: PrismaService, clubId: string, playerIds: string[]) {
+  const rows = await prisma.clearance.findMany({
+    where: { clubId, playerId: { in: playerIds } },
+    orderBy: { issuedAt: 'desc' },
+    include: { doctor: { select: { fullName: true } } },
+  });
+  const latest = new Map<string, (typeof rows)[number]>();
+  for (const row of rows) if (!latest.has(row.playerId)) latest.set(row.playerId, row);
+  return latest;
+}

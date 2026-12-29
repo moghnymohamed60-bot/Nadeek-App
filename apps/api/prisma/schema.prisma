@@ -1134,6 +1134,7 @@ model Refund {
 model Announcement {
   eventDate   DateTime? @map("event_date") @db.Date
   eventPlace  String?   @map("event_place") @db.VarChar(160)
+  eventTime   String?   @map("event_time") @db.VarChar(20)
   id          String    @id @default(uuid()) @db.VarChar(36)
   clubId      String    @map("club_id") @db.VarChar(36)
   title       String    @db.VarChar(200)

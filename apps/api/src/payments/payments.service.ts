@@ -504,5 +504,5 @@ export function nextPeriod(currentEnd: string | null, today: string, months: num
 function categoryOf(p: { purpose: string; metadata: unknown }): string {
   const own = (p.metadata as { category?: string } | null)?.category;
   if (own) return own;
-  return p.purpose === 'BOOKING' ? 'Courts' : p.purpose === 'TRIP' ? 'Trips' : 'Membership';
+  return p.purpose === 'BOOKING' ? 'Court bookings' : p.purpose === 'TRIP' ? 'Trips' : 'Membership';
 }
