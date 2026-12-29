@@ -8,6 +8,7 @@ import { EmailModule } from './email/email.module';
 import { HealthController } from './health/health.controller';
 import { MembersModule } from './members/members.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { PaymentsModule } from './payments/payments.module';
 import { PrismaModule } from './prisma/prisma.module';
 
 @Module({
@@ -20,6 +21,7 @@ import { PrismaModule } from './prisma/prisma.module';
     AnnouncementsModule,
     NotificationsModule,
     MembersModule,
+    PaymentsModule,
   ],
   controllers: [HealthController],
   providers: [
